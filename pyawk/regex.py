@@ -376,7 +376,7 @@ class _Parser:
             self._repeats = repeats
         # A single repeat followed by `?` is a shortest repetition.
         # Two repeat operators in a row stay undefined and keep the older
-        # reading, so `a+??` is still `((a+)? )?`.
+        # reading, so `a+??` is still `((a+)?)?`.
         repeats = getattr(self, "_repeats", 0)
         self._repeats = 0
         if (
@@ -1280,6 +1280,10 @@ class LongestPattern:
         """True if the pattern matches somewhere in ``s``, else None
         (None rather than False, like ``re.search``, so callers can test
         ``is not None`` either way)."""
+        if self._minimal is not None:
+            from pyawk.minimal import search
+
+            return True if search(self._minimal, s, 0) is not None else None
         if self.py is not None:
             return True if self.py.search(s) is not None else None
         dfa = self._scan

@@ -73,6 +73,22 @@ def test_posix_gawk_rs_uses_the_first_character() -> None:
     assert out == "1 a\n"
 
 
+def test_utf8_shortest_match_stays_on_character_boundaries() -> None:
+    # A shortest match must not begin or end inside "é".
+    out = run(
+        "en_US.UTF-8",
+        "",
+        "",
+        "BEGIN {\n"
+        '  print match("xé", /x*?/), RSTART, RLENGTH\n'
+        '  print match("éx", /(é|x)*?/), RSTART, RLENGTH\n'
+        '  print match("aé", /a??|é/), RSTART, RLENGTH\n'
+        '  print match("éa", /a??|é/), RSTART, RLENGTH\n'
+        "}",
+    )
+    assert out == "1 1 0\n1 1 0\n1 1 0\n1 1 1\n"
+
+
 def test_stacked_repeat_keeps_the_older_reading() -> None:
     out = run("C", "", "", 'BEGIN { print match("aaa", /a+??/), RLENGTH }')
     assert out == "1 3\n"
