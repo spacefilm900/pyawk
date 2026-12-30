@@ -53,6 +53,10 @@ class Prog:
         self.insts = insts
         self.nmin = nmin
         self.maxstk = max((inst.nstk for inst in insts), default=0)
+        # None means some node can consume any character, so a failed scan
+        # cannot skip ahead by looking at the next character.
+        self.can_start = _can_start(insts)
+        self.nullable = _reaches_exit(insts)
 
 
 def program_size(tree: object) -> int:
@@ -136,6 +140,11 @@ def search(prog: Prog, text: str, pos: int) -> tuple[int, int] | None:
         at += 1
         exe.advance(at - 1)
         if exe.best is None:
+            # When nothing is live and the pattern cannot match empty,
+            # characters that no node consumes cannot begin a match.
+            if exe.idle() and not prog.nullable and prog.can_start is not None:
+                while at < n and text[at] not in prog.can_start:
+                    at += 1
             exe.inject(at)
         exe.closure(at)
         if exe.best is not None and exe.idle():
@@ -143,6 +152,66 @@ def search(prog: Prog, text: str, pos: int) -> tuple[int, int] | None:
     if exe.best is None:
         return None
     return exe.best[0], exe.best[1]
+
+
+def _can_start(insts: list[_Inst]) -> set[str] | None:
+    chars: set[str] = set()
+    for inst in insts:
+        if inst.kind != _BYTE:
+            continue
+        node = inst.chars
+        if node.negated:  # type: ignore[union-attr]
+            return None
+        for lo, hi in node.ranges:  # type: ignore[union-attr]
+            if hi - lo > 512:
+                return None
+            chars.update(chr(c) for c in range(lo, hi + 1))
+    return chars
+
+
+def _reaches_exit(insts: list[_Inst]) -> bool:
+    """True if Exit is reachable without consuming a character.
+
+    Anchors count as passable, so a pattern that matches empty only at
+    the start or the end is treated as nullable and is not skipped.
+    """
+    seen = [False] * len(insts)
+    stack = [0]
+    while stack:
+        k = stack.pop()
+        if k >= len(insts) or seen[k]:
+            continue
+        seen[k] = True
+        inst = insts[k]
+        kind = inst.kind
+        if kind == _EXIT:
+            return True
+        if kind == _BYTE:
+            continue
+        if kind == _FORK:
+            stack.append(k + 1)
+            at = k
+            while True:
+                at = at + 1 + insts[at].a0
+                if insts[at].kind == _JOIN:
+                    break
+                stack.append(at + 1)
+        elif kind == _GOTO:
+            stack.append(k + 1 + inst.a1)
+        elif kind == _LOOP:
+            stack.append(k + 1)
+            if inst.a1:
+                stack.append(k + 1 + inst.a0)
+        elif kind == _NEXT:
+            stack.append(k + 1)
+            if inst.a1:
+                stack.append(k - inst.a0)
+        elif kind == _SKIP:
+            stack.append(k + 1)
+            stack.append(k + 1 + inst.a0)
+        else:
+            stack.append(k + 1)
+    return False
 
 
 def _build(node: object, nstk: int, nmin: list[int]) -> list[_Inst]:
@@ -283,34 +352,43 @@ class _Exec:
         self.text = text
         n = len(prog.insts)
         self.chars: list[tuple[int, list[int]] | None] = [None] * n
+        self.next: list[tuple[int, list[int]] | None] = [None] * n
+        self.live: list[int] = []
         self.eps: list[tuple[int, list[int]] | None] = [None] * n
         self.pending: list[int] = []
         self.queued: set[int] = set()
         self.best: tuple[int, int, int] | None = None
         self.bestmin = 0
         self.minvoff = prog.maxstk + 2
-        self.nestoff = self.minvoff + 1
+        # One valid-bit word per 64 nesting levels.
+        minvcnt = 0 if prog.nmin == 0 else (prog.nmin + 63) // 64
+        self.nestoff = self.minvoff + minvcnt
         self.slen = self.nestoff + prog.nmin + 2
-
-    def fresh(self) -> list[int]:
-        stack = [_NONE] * self.slen
-        for i in range(self.prog.nmin):
-            stack[self.nestoff + i] = 0
-        return stack
+        blank = [_NONE] * self.slen
+        for i in range(prog.nmin):
+            blank[self.nestoff + i] = 0
+        self.blank = blank
 
     def inject(self, pos: int) -> None:
-        self.add(0, (pos, self.fresh()), self.prog.insts[0].nstk)
+        self.add(0, (pos, self.blank), self.prog.insts[0].nstk)
 
     def idle(self) -> bool:
-        return not self.pending and all(slot is None for slot in self.chars)
+        return not self.pending and not self.live
 
     def advance(self, pos: int) -> None:
         ch = self.text[pos]
-        nxt: list[tuple[int, list[int]] | None] = [None] * len(self.prog.insts)
-        self.eps = [None] * len(self.prog.insts)
-        self.pending = []
-        self.queued = set()
-        for k, slot in enumerate(self.chars):
+        nxt = self.next
+        for i in range(len(nxt)):
+            nxt[i] = None
+        for i, slot in enumerate(self.eps):
+            if slot is not None:
+                self.eps[i] = None
+        self.pending.clear()
+        self.queued.clear()
+        live = self.live
+        self.live = []
+        for k in live:
+            slot = self.chars[k]
             if slot is None:
                 continue
             inst = self.prog.insts[k]
@@ -320,12 +398,14 @@ class _Exec:
                     self._store(nxt, dest, slot, inst.nstk)
                 else:
                     self._store(self.eps, dest, slot, inst.nstk)
-        self.chars = nxt
+        self.chars, self.next = nxt, self.chars
 
     def closure(self, pos: int) -> None:
         if self.prog.insts[0].kind != _BYTE and self.chars[0] is not None:
             self.eps[0] = self.chars[0]
             self.chars[0] = None
+            if 0 in self.live:
+                self.live.remove(0)
             heapq.heappush(self.pending, 0)
             self.queued.add(0)
         while self.pending:
@@ -430,6 +510,8 @@ class _Exec:
         if old is None or _better(slot, old, nstk, self.minvoff, self.prog.nmin):
             # Share the stack until a later step writes it.
             dst[k] = slot if copied else (slot[0], slot[1])
+            if dst is not self.eps and old is None:
+                self.live.append(k)
             if dst is self.eps and k not in self.queued:
                 self.queued.add(k)
                 heapq.heappush(self.pending, k)
@@ -441,7 +523,13 @@ def _better(new: tuple[int, list[int]], old: tuple[int, list[int]], nstk: int, m
     for i in range(nstk):
         if new[1][i] != old[1][i]:
             return new[1][i] > old[1][i]
-    return nmin > 0 and new[1][minvoff] > old[1][minvoff]
+    if nmin == 0:
+        return False
+    words = (nmin + 63) // 64
+    for w in range(words):
+        if new[1][minvoff + w] != old[1][minvoff + w]:
+            return new[1][minvoff + w] > old[1][minvoff + w]
+    return False
 
 
 def _clear_bits(stack: list[int], minvoff: int, level: int) -> None:

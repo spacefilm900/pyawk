@@ -595,7 +595,7 @@ in `tests/test_regex_engine.py` (references run with LC_ALL=C):
 `*?`, `+?`, `??` and `{m,n}?` are shortest repetitions. gawk 5.4.1
 implements them both with and without `--posix`. Mixed patterns and
 alternatives follow gawk 5.4.1. Two repeat operators in a row stay
-undefined and keep the older reading, so `a+??` is still `((a+)? )?`.
+undefined and keep the older reading, so `a+??` is still `((a+)?)?`.
 The matcher keeps one path per automaton node. Each iteration of a
 shortest repetition is wrapped separately, one counter is kept per
 nesting level, and competing paths are merged by the same ordering gawk
@@ -606,7 +606,11 @@ counts are in characters. gawk 5.4.1 counts bytes here:
 `match("aé", /.*.+?/)` gives RLENGTH 1, while the same pattern on the
 ASCII string `ae` gives 2, and pyawk gives 2 for `aé`. An empty match
 still does not separate records when RS is a regex. POSIX leaves a
-multi-character RS unspecified. With `--posix`, gawk 5.4.1 does not
+multi-character RS unspecified. Without `--posix`, gawk 5.4.1 does treat
+RS as a regular expression, and pyawk agrees with it on the cases
+checked: `RS = "a*?"` on `abcabc` is one record, `RS = "b+?"` on
+`abcabc` is `a`, `ca`, `c`, `RS = "bc"` on `xabcx` is `xa`, `x`, and
+`RS = "a??"` on `aaa` is one record. With `--posix`, gawk 5.4.1 does not
 compile a multi-character RS as a regular expression: `set_RS` in `io.c`
 builds the RS regex only when `--posix` is off. Under `--posix`,
 `RS = "a*?"` therefore separates on the first character `a`. pyawk keeps
