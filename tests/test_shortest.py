@@ -32,6 +32,7 @@ def run(locale: str, pattern: str, text: str, program: str, stdin: str = "") -> 
         input=stdin,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         env=env,
         check=True,
     )

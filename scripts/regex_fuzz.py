@@ -114,6 +114,7 @@ def regenerate(entries: list[rc.Entry], jobs: int, utf8: bool = False) -> dict:
             [*commands["gawk"], 'BEGIN { print match("aaa", /a+?/), RLENGTH }'],
             capture_output=True,
             text=True,
+            encoding="utf-8",
             env=dict(os.environ, LC_ALL="C"),
         )
         if probe.stdout.strip() != "1 1":
