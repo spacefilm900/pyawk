@@ -143,12 +143,14 @@ class Alt:
 class Repeat:
     """``node`` repeated min..max times (max None: unbounded)."""
 
-    __slots__ = ("node", "min", "max")
+    __slots__ = ("node", "min", "max", "minimal")
 
-    def __init__(self, node: object, lo: int, hi: int | None) -> None:
+    def __init__(self, node: object, lo: int, hi: int | None, minimal: bool = False) -> None:
         self.node = node
         self.min = lo
         self.max = hi
+        # True for a POSIX.1-2024 shortest repetition: *?, +?, ??, {m,n}?.
+        self.minimal = minimal
 
 
 class _Leaf:
@@ -332,6 +334,10 @@ class _Parser:
         while self.i < len(s):
             c = s[self.i]
             if c in "*+?":
+                # A final `?` after one repeat is the shortest-match
+                # modifier, not a second repeat. Leave it for the check below.
+                if c == "?" and getattr(self, "_repeats", 0) == 1 and not self._repeat_follows(self.i + 1):
+                    break
                 self.i += 1
                 lo, hi = {"*": (0, None), "+": (1, None), "?": (0, 1)}[c]
             elif c == "{":
@@ -342,7 +348,36 @@ class _Parser:
             else:
                 break
             node = _repeat(node, lo, hi)
+            repeats = getattr(self, "_repeats", 0) + 1
+            self._repeats = repeats
+        # A single repeat followed by `?` is a shortest repetition.
+        # Two repeat operators in a row stay undefined and keep the older
+        # reading, so `a+??` is still `((a+)? )?`.
+        repeats = getattr(self, "_repeats", 0)
+        self._repeats = 0
+        if (
+            repeats == 1
+            and self.i < len(s)
+            and s[self.i] == "?"
+            and not self._repeat_follows(self.i + 1)
+            and type(node) is Repeat
+        ):
+            self.i += 1
+            node.minimal = True  # type: ignore[attr-defined]
         return node
+
+    def _repeat_follows(self, at: int) -> bool:
+        """True when a repeat operator starts at ``at``."""
+        s = self.s
+        if at < len(s) and s[at] in "*+?":
+            return True
+        if at < len(s) and s[at] == "{":
+            saved = self.i
+            self.i = at
+            found = self.interval() is not None
+            self.i = saved
+            return found
+        return False
 
     def interval(self) -> tuple[int, int | None, int] | None:
         """Parse ``{n}``, ``{n,}`` or ``{n,m}`` at self.i: (n, m, next index).
@@ -829,9 +864,25 @@ def _run_safe(node: object) -> bool:
     return True
 
 
+def _has_minimal(node: object) -> bool:
+    """True if the tree contains a POSIX.1-2024 shortest repetition."""
+    t = type(node)
+    if t is Repeat:
+        return bool(node.minimal) or _has_minimal(node.node)  # type: ignore[attr-defined]
+    if t is Cat:
+        return any(_has_minimal(x) for x in node.items)  # type: ignore[attr-defined]
+    if t is Alt:
+        return any(_has_minimal(b) for b in node.branches)  # type: ignore[attr-defined]
+    return False
+
+
 def _backtrack_safe(node: object) -> bool:
     """True if Python's matcher needs at most O(n) work per start position
     (and O(n**2) per search) on any text of length n (see above)."""
+    # Python's ``+?`` is leftmost-first, not the POSIX shortest match, so a
+    # pattern with a shortest repetition always uses the automata.
+    if _has_minimal(node):
+        return False
     return all(_run_safe(b) for b in (node.branches if type(node) is Alt else [node]))  # type: ignore[attr-defined]
 
 
@@ -855,7 +906,7 @@ def _reverse(node: object) -> object:
     if t is Alt:
         return Alt([_reverse(b) for b in node.branches])  # type: ignore[attr-defined]
     if t is Repeat:
-        return Repeat(_reverse(node.node), node.min, node.max)  # type: ignore[attr-defined]
+        return Repeat(_reverse(node.node), node.min, node.max, node.minimal)  # type: ignore[attr-defined]
     if node is BOL:
         return EOL
     if node is EOL:
@@ -1146,6 +1197,18 @@ class LongestPattern:
         """The automata built so far (for tests)."""
         return [d for d in (self.fwd, self._scan, self._rev) if d is not None]
 
+    def match_end(self, s: str, start: int) -> int:
+        """End of the match starting at ``start`` (-1 if none).
+
+        A pattern with a shortest repetition uses that rule. Every other
+        pattern keeps the longest match.
+        """
+        if _has_minimal(self.tree):
+            from pyawk.minimal import end_at
+
+            return end_at(self.tree, s, start)
+        return self.longest(s, start)
+
     def longest(self, s: str, start: int) -> int:
         """End of the longest match starting at ``start`` (-1 if none)."""
         dfa = self.fwd
@@ -1217,7 +1280,7 @@ class LongestPattern:
         start = start if self.py is not None else self.starts(s).find(1, pos)
         if start < 0:
             return None
-        return Span(s, start, self.longest(s, start))
+        return Span(s, start, self.match_end(s, start))
 
     def _probe(self, s: str, pos: int) -> Span | None | Literal[False]:
         """Try to find the leftmost match the quick way, on a work budget.
@@ -1278,7 +1341,10 @@ class LongestPattern:
             budget -= j - c + 1
             if last >= 0 or c >= n:
                 self._budget = budget
-                return Span(s, c, last) if last >= 0 else None
+                if last < 0:
+                    return None
+                # The DFA found a start. A shortest repetition recomputes the end.
+                return Span(s, c, self.match_end(s, c))
             if budget <= 0:
                 self._budget = 0
                 return False
