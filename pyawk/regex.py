@@ -338,7 +338,12 @@ class _Parser:
             if c in "*+?":
                 # A final `?` after one repeat is the shortest-match
                 # modifier, not a second repeat. Leave it for the check below.
-                if c == "?" and getattr(self, "_repeats", 0) == 1 and not self._repeat_follows(self.i + 1):
+                if (
+                    c == "?"
+                    and getattr(self, "_repeats", 0) == 1
+                    and type(node) is Repeat
+                    and not self._repeat_follows(self.i + 1)
+                ):
                     break
                 self.i += 1
                 lo, hi = {"*": (0, None), "+": (1, None), "?": (0, 1)}[c]
