@@ -48,7 +48,13 @@ class _Thread:
 def end_at(tree: object, text: str, start: int) -> int:
     """End of the chosen match starting at ``start``, or -1 if none."""
     prog, prog_start, nmin = _compile(tree)
-    return _match_end(prog, prog_start, nmin, text, start)
+    # gawk 5.4.1 scores a shortest repetition by the bytes it consumed,
+    # even in a UTF-8 locale. ``match("aé", /.*.+?/)`` is length 1 there.
+    # Counting characters would choose length 2 and disagree with gawk.
+    offsets = [0]
+    for ch in text:
+        offsets.append(offsets[-1] + len(ch.encode("utf-8", "surrogateescape")))
+    return _match_end(prog, prog_start, nmin, text, start, offsets)
 
 
 def _compile(tree: object) -> tuple[list[tuple], int, int]:
@@ -114,8 +120,10 @@ def _compile(tree: object) -> tuple[list[tuple], int, int]:
     return insts, start, nmin
 
 
-def _match_end(prog: list[tuple], start: int, nmin: int, text: str, at: int) -> int:
-    threads = _closure(prog, text, at, [(start, _Thread(nmin))])
+def _match_end(
+    prog: list[tuple], start: int, nmin: int, text: str, at: int, offsets: list[int]
+) -> int:
+    threads = _closure(prog, text, at, [(start, _Thread(nmin))], offsets)
     best_end = -1
     best_score = 0
     pos = at
@@ -155,7 +163,7 @@ def _match_end(prog: list[tuple], start: int, nmin: int, text: str, at: int) -> 
                 for t in group:
                     stepped.append((inst[2], t.copy()))
         pos += 1
-        threads = _closure(prog, text, pos, stepped)
+        threads = _closure(prog, text, pos, stepped, offsets)
     return best_end
 
 
@@ -164,7 +172,11 @@ def _score(t: _Thread) -> int:
 
 
 def _closure(
-    prog: list[tuple], text: str, pos: int, seeds: list[tuple[int, _Thread]]
+    prog: list[tuple],
+    text: str,
+    pos: int,
+    seeds: list[tuple[int, _Thread]],
+    offsets: list[int],
 ) -> dict[int, list[_Thread]]:
     best: dict[int, list[_Thread]] = {}
     seen: set[tuple] = set()
@@ -195,7 +207,7 @@ def _closure(
         elif kind == _EXIT:
             nxt = thread.copy()
             rid, began = nxt.enters.pop()
-            nxt.counts[rid] += pos - began
+            nxt.counts[rid] += offsets[pos] - offsets[began]
             nxt.minvalid = True
             stack.append((inst[2], nxt))
         elif kind == _BOL:
