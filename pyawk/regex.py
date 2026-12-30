@@ -99,6 +99,15 @@ from .errors import AwkRuntimeError
 Ranges = tuple[tuple[int, int], ...]
 
 
+class Group:
+    """A parenthesized group, kept only for the shortest-match compiler."""
+
+    __slots__ = ("node",)
+
+    def __init__(self, node: object) -> None:
+        self.node = node
+
+
 class Chars:
     """Match one character from a set (a literal, ``.``, or a bracket)."""
 
@@ -247,6 +256,7 @@ class _Parser:
         self.s = ere
         self.i = 0
         self.depth = 0  # open parentheses; a ')' at depth 0 is a literal
+        self.keep_groups = False
 
     def error(self, why: str) -> AwkRuntimeError:
         return AwkRuntimeError(f"bad regular expression /{self.s}/: {why}")
@@ -306,7 +316,10 @@ class _Parser:
                 raise self.error("unmatched (")
             self.i += 1
             self.depth -= 1
-            return node
+            # The ordinary tree drops the group.  The shortest-match
+            # compiler asks for it back, because gawk's matcher gives
+            # each group a stack slot.
+            return Group(node) if self.keep_groups else node
         if c in "*+?" or (c == "{" and self.interval() is not None):
             raise self.error(f"{c} with nothing to repeat")
         if c == "^":
@@ -314,6 +327,10 @@ class _Parser:
             # (onetrue-awk and gawk; mawk rejects it): ``^+`` is just
             # ``^``, while ``^*`` and ``^?`` make it optional, so they vanish.
             self.i += 1
+            # The shortest-match parser leaves these operators for the
+            # postfix step, so a repeated anchor stays a repetition.
+            if self.keep_groups:
+                return BOL
             ops = ""
             while self.i < len(s) and s[self.i] in "*+?":
                 ops += s[self.i]
@@ -354,7 +371,7 @@ class _Parser:
                 lo, hi, self.i = iv
             else:
                 break
-            node = _repeat(node, lo, hi)
+            node = Repeat(node, lo, hi) if self.keep_groups else _repeat(node, lo, hi)
             repeats = getattr(self, "_repeats", 0) + 1
             self._repeats = repeats
         # A single repeat followed by `?` is a shortest repetition.
@@ -580,6 +597,8 @@ def _nfa_size(node: object) -> int:
     if t is Alt:
         branches = node.branches  # type: ignore[attr-defined]
         return sum(_nfa_size(b) for b in branches) + len(branches) - 1  # one SPLIT per extra branch
+    if t is Group:
+        return _nfa_size(node.node)  # type: ignore[attr-defined]
     if t is Repeat:
         x, lo, hi = _nfa_size(node.node), node.min, node.max  # type: ignore[attr-defined]
         optional = 1 + x if hi is None else (hi - lo) * (1 + x)  # loop, or one SPLIT + copy each
@@ -869,6 +888,11 @@ def _run_safe(node: object) -> bool:
         if not forced:
             ambiguous = it.chars  # type: ignore[union-attr]
     return True
+
+
+def _source_has_minimal(ere: str) -> bool:
+    """True if the pattern text contains a shortest-repetition marker."""
+    return any(mark in ere for mark in ("*?", "+?", "??", "}?"))
 
 
 def _has_minimal(node: object) -> bool:
@@ -1184,10 +1208,11 @@ class LongestPattern:
       An anchored DFA then finds the longest match from that start.
     """
 
-    def __init__(self, tree: object, py: re.Pattern[str] | None) -> None:
+    def __init__(self, tree: object, py: re.Pattern[str] | None, ere: str | None = None) -> None:
         self.tree = tree
         self.py = py
         self.pattern = py.pattern if py is not None else _emit(tree)
+        self._ere = ere
         self.flags = re.DOTALL
         self.nfa = _NFA(tree)
         self.fwd = _DFA(self.nfa, unanchored=False)  # longest match from a given start
@@ -1199,6 +1224,11 @@ class LongestPattern:
         self._marks = bytearray()
         self._probed: str | None = None  # the string self._budget belongs to
         self._budget = 0
+        self._minimal = None
+        if ere is not None and (_has_minimal(tree) or _source_has_minimal(ere)):
+            from pyawk.minimal import compile_prog
+
+            self._minimal = compile_prog(parse_grouped(ere))
 
     def dfas(self) -> list[_DFA]:
         """The automata built so far (for tests)."""
@@ -1210,10 +1240,13 @@ class LongestPattern:
         A pattern with a shortest repetition uses that rule. Every other
         pattern keeps the longest match.
         """
-        if _has_minimal(self.tree):
-            from pyawk.minimal import end_at
+        if self._minimal is not None:
+            from pyawk.minimal import search
 
-            return end_at(self.tree, s, start)
+            found = search(self._minimal, s, start)
+            if found is None or found[0] != start:
+                return -1
+            return found[1]
         return self.longest(s, start)
 
     def longest(self, s: str, start: int) -> int:
@@ -1272,6 +1305,11 @@ class LongestPattern:
 
     def search(self, s: str, pos: int = 0) -> Span | None:
         """The leftmost-longest match at or after ``pos``, or None."""
+        if self._minimal is not None:
+            from pyawk.minimal import search
+
+            found = search(self._minimal, s, pos)
+            return None if found is None else Span(s, found[0], found[1])
         if self.py is not None:
             m = self.py.search(s, pos)  # Python finds the correct start
             if m is None:
@@ -1403,6 +1441,13 @@ def parse(ere: str) -> object:
     return _Parser(ere).parse()
 
 
+def parse_grouped(ere: str) -> object:
+    """The syntax tree, with each parenthesized group kept as ``Group``."""
+    parser = _Parser(ere)
+    parser.keep_groups = True
+    return parser.parse()
+
+
 def translate(ere: str) -> str:
     """The ERE rewritten as an equivalent Python regex string."""
     return _emit(parse(ere))
@@ -1435,12 +1480,17 @@ def _compile_uncached(ere: str) -> tuple[tuple[Pattern, Pattern], int]:
     """Compile ``ere``; return (the yes/no pattern, the span pattern) and
     the number of automaton states they may build (0 if none)."""
     tree = parse(ere)
+    if _source_has_minimal(ere):
+        # The ordinary tree can drop a shortest marker when it simplifies
+        # a repeated anchor, so the source decides as well as the tree.
+        lp = LongestPattern(tree, None, ere)
+        return (lp, lp), _nfa_size(tree)
     try:
         py = re.compile(_emit(tree), re.DOTALL)
     except (re.error, RecursionError, OverflowError) as exc:
         raise AwkRuntimeError(f"bad regular expression /{ere}/: {exc}") from None
     if not _backtrack_safe(tree):
-        lp = LongestPattern(tree, None)
+        lp = LongestPattern(tree, None, ere)
         return (lp, lp), _nfa_size(tree)
     states = 0
     if _has_variable(tree):
@@ -1449,7 +1499,7 @@ def _compile_uncached(ere: str) -> tuple[tuple[Pattern, Pattern], int]:
         states = _nfa_size(tree)
     if _safe(tree):
         return (py, py), states
-    return (py, LongestPattern(tree, py)), _nfa_size(tree)
+    return (py, LongestPattern(tree, py, ere)), _nfa_size(tree)
 
 
 class _CompileCache:

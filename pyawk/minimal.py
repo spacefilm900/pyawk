@@ -1,226 +1,397 @@
-"""Match end for a pattern that contains a shortest repetition.
+"""Shortest-match selection for a pattern with ``*?``, ``+?``, ``??`` or ``{m,n}?``.
 
-Ordinary patterns keep the lazy DFA and the longest-match step. This
-module runs only when the pattern contains ``*?``, ``+?``, ``??`` or
-``{m,n}?``. It walks the automaton from an already chosen start and
-returns the end that gawk 5.4.1 chooses.
+The selection follows the structured automaton in gawk 5.4.1
+``support/minrx.c`` (Mike Haertel).  Each iteration of a shortest
+repetition is wrapped in MinL/MinR, a MinB marks the repetition, and one
+counter is kept per nesting level.  Paths that reach the same node are
+merged by MinRX's ordering.  A later match at the same start is kept only
+when it does not lengthen those repetitions.
 
-The start is still the leftmost place a match can begin. A shortest
-repetition prefers fewer characters, but a later part of the pattern may
-force it to take more. Alternatives are not "first branch wins": the
-leftmost branch decides whether the match used a shortest repetition, and
-a longer match is then accepted when it does not lengthen those
-repetitions. That is why ``a|ab*?`` matches ``ab`` on ``abc``, while
-``ab*?|a`` matches ``a``.
+The scan is the unanchored one.  A match that starts later can be found
+before the leftmost match has finished, and that earlier minimized count
+stays in force.
 
-The walk keeps one path per automaton position, so the work stays
-proportional to the text length times the pattern size.
+Ordinary patterns keep the lazy DFA.  This module runs only when the
+pattern contains a shortest repetition.  One path is kept per automaton
+node.  The program is compiled once and stored on the pattern.
+
+Portions adapted from MinRX:
+Copyright (C) 2023, 2024, 2025, 2026 Michael J. Haertel.
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the BSD-2-Clause conditions
+in MINRX-LICENSE are met.
 """
 
 from __future__ import annotations
 
-from pyawk.regex import BOL, EOL, Alt, Cat, Chars, Repeat
+import heapq
 
-# Instruction kinds.
-_BYTE, _SPLIT, _ENTER, _EXIT, _BOL, _EOL, _MATCH = range(7)
+from pyawk.regex import BOL, EOL, Alt, Cat, Chars, Group, Repeat
 
-
-class _Thread:
-    """One path through the automaton at the current text position."""
-
-    __slots__ = ("counts", "enters", "minvalid", "pri")
-
-    def __init__(self, nmin: int) -> None:
-        self.counts = [0] * nmin
-        self.enters: list[tuple[int, int]] = []
-        self.minvalid = False
-        self.pri = 0
-
-    def copy(self) -> _Thread:
-        other = _Thread(0)
-        other.counts = self.counts[:]
-        other.enters = self.enters[:]
-        other.minvalid = self.minvalid
-        other.pri = self.pri
-        return other
+_BYTE, _FORK, _GOTO, _JOIN, _LOOP, _NEXT, _SKIP = range(7)
+_MINB, _MINL, _MINR, _SUBL, _SUBR, _BOL, _EOL, _EXIT = range(7, 15)
+_NONE = (1 << 64) - 1
 
 
-def end_at(tree: object, text: str, start: int) -> int:
-    """End of the chosen match starting at ``start``, or -1 if none."""
-    prog, prog_start, nmin = _compile(tree)
-    # gawk 5.4.1 scores a shortest repetition by the bytes it consumed,
-    # even in a UTF-8 locale. ``match("aé", /.*.+?/)`` is length 1 there.
-    # Counting characters would choose length 2 and disagree with gawk.
-    offsets = [0]
-    for ch in text:
-        offsets.append(offsets[-1] + len(ch.encode("utf-8", "surrogateescape")))
-    return _match_end(prog, prog_start, nmin, text, start, offsets)
+class _Inst:
+    """One automaton node."""
+
+    __slots__ = ("a0", "a1", "chars", "kind", "nstk")
+
+    def __init__(self, kind: int, a0: int = 0, a1: int = 0, nstk: int = 0, chars: object = None) -> None:
+        self.kind = kind
+        self.a0 = a0
+        self.a1 = a1
+        self.nstk = nstk
+        self.chars = chars
 
 
-def _compile(tree: object) -> tuple[list[tuple], int, int]:
-    insts: list[tuple] = []
-    nmin = 0
+class Prog:
+    """A compiled shortest-match program."""
 
-    def emit(inst: tuple) -> int:
-        insts.append(inst)
-        return len(insts) - 1
+    def __init__(self, insts: list[_Inst], nmin: int) -> None:
+        self.insts = insts
+        self.nmin = nmin
+        self.maxstk = max((inst.nstk for inst in insts), default=0)
 
-    def build(node: object, nxt: int) -> int:
-        nonlocal nmin
-        t = type(node)
-        if t is Chars:
-            return emit((_BYTE, node, nxt))
-        if node is BOL:
-            return emit((_BOL, nxt))
-        if node is EOL:
-            return emit((_EOL, nxt))
-        if t is Cat:
-            cur = nxt
-            for item in reversed(node.items):  # type: ignore[attr-defined]
-                cur = build(item, cur)
-            return cur
-        if t is Alt:
-            cur = nxt
-            branches = node.branches  # type: ignore[attr-defined]
-            for i, branch in enumerate(reversed(branches)):
-                start = build(branch, nxt)
-                if i == 0:
-                    cur = start
+
+def compile_prog(tree: object) -> Prog:
+    """Compile a grouped syntax tree."""
+    nmin = [0]
+    seq = _build(tree, 0, nmin)
+    seq.append(_Inst(_EXIT))
+    if nmin[0]:
+        for inst in seq:
+            inst.nstk += nmin[0]
+    return Prog(seq, nmin[0])
+
+
+def search(prog: Prog, text: str, pos: int) -> tuple[int, int] | None:
+    """Leftmost shortest-rule match at or after ``pos``, as (start, end)."""
+    exe = _Exec(prog, text)
+    exe.inject(pos)
+    exe.closure(pos)
+    at = pos
+    n = len(text)
+    while at < n:
+        at += 1
+        exe.advance(at - 1)
+        if exe.best is None:
+            exe.inject(at)
+        exe.closure(at)
+        if exe.best is not None and exe.idle():
+            break
+    if exe.best is None:
+        return None
+    return exe.best[0], exe.best[1]
+
+
+def _build(node: object, nstk: int, nmin: list[int]) -> list[_Inst]:
+    t = type(node)
+    if t is Chars:
+        return [_Inst(_BYTE, nstk=nstk, chars=node)]
+    if node is BOL:
+        return [_Inst(_BOL, nstk=nstk)]
+    if node is EOL:
+        return [_Inst(_EOL, nstk=nstk)]
+    if t is Group:
+        inner = _build(node.node, nstk + 1, nmin)  # type: ignore[attr-defined]
+        return [_Inst(_SUBL, nstk=nstk + 1), *inner, _Inst(_SUBR, nstk=nstk)]
+    if t is Cat:
+        out: list[_Inst] = []
+        for item in node.items:  # type: ignore[attr-defined]
+            out.extend(_build(item, nstk, nmin))
+        return out
+    if t is Alt:
+        return _alt(node.branches, nstk, nmin)  # type: ignore[attr-defined]
+    if t is Repeat:
+        return _repeat(node, nstk, nmin)
+    return []
+
+
+def _alt(branches: list[object], nstk: int, nmin: list[int]) -> list[_Inst]:
+    built = [_build(branch, nstk + 1, nmin) for branch in branches]
+    left = built[0]
+    for inst in left:
+        inst.nstk += 1
+    right = built[-1]
+    right = [_Inst(_GOTO, len(right), len(right) + 1, nstk + 1), *right]
+    for mid in reversed(built[1:-1]):
+        combined = len(mid) + len(right)
+        right = [_Inst(_GOTO, len(mid), combined + 1, nstk + 1), *mid, *right]
+    return [_Inst(_FORK, len(left), 0, nstk + 1), *left, *right, _Inst(_JOIN, nstk=nstk + 1)]
+
+
+def _repeat(node: object, nstk: int, nmin: list[int]) -> list[_Inst]:
+    body = _build(node.node, nstk, nmin)  # type: ignore[attr-defined]
+    if any(inst.kind in (_MINB, _MINL, _MINR) for inst in body):
+        _raise(body, nmin)
+    minimal = bool(node.minimal)  # type: ignore[attr-defined]
+    if minimal:
+        body = _minimize(body, nstk, nmin)
+    lo, hi = node.min, node.max  # type: ignore[attr-defined]
+    if lo == 0 and hi is None:
+        seq = _mkrep(body, True, True, nstk)
+    elif lo == 1 and hi is None:
+        seq = _mkrep(body, False, True, nstk)
+    elif lo == 0 and hi == 1:
+        seq = _mkrep(body, True, False, nstk)
+    elif lo == 1 and hi == 1:
+        seq = body
+    else:
+        seq = _mkrep_braces(body, lo, hi, nstk)
+    if minimal:
+        seq = [_Inst(_MINB, nstk=nstk), *seq]
+    return seq
+
+
+def _minimize(body: list[_Inst], nstk: int, nmin: list[int]) -> list[_Inst]:
+    for inst in body:
+        inst.nstk += 1
+    nmin[0] = max(nmin[0], 1)
+    return [_Inst(_MINL, nstk=nstk + 1), *body, _Inst(_MINR, nstk=nstk)]
+
+
+def _raise(body: list[_Inst], nmin: list[int]) -> None:
+    # MinRX's MAX macro evaluates the incremented level twice when it is
+    # larger, so the first raised node is incremented twice.
+    level = 0
+    for inst in body:
+        if inst.kind in (_MINB, _MINL, _MINR):
+            inst.a0 += 1
+            if level < inst.a0:
+                inst.a0 += 1
+                level = inst.a0
+    nmin[0] = max(nmin[0], level + 1)
+
+
+def _clone(seq: list[_Inst]) -> list[_Inst]:
+    return [_Inst(i.kind, i.a0, i.a1, i.nstk, i.chars) for i in seq]
+
+
+def _mkrep(body: list[_Inst], optional: bool, infinite: bool, nstk: int) -> list[_Inst]:
+    body = _clone(body)
+    if optional and not infinite:
+        for inst in body:
+            inst.nstk += 2
+        return [_Inst(_SKIP, len(body), 0, nstk + 2), *body]
+    for inst in body:
+        inst.nstk += 3
+    return [_Inst(_LOOP, len(body), int(optional), nstk + 3), *body, _Inst(_NEXT, len(body), int(infinite), nstk)]
+
+
+def _mkrep_braces(body: list[_Inst], m: int, n: int | None, nstk: int) -> list[_Inst]:
+    if n == 0:
+        return []
+    if m == 0 and n == 1:
+        return _mkrep(body, True, False, nstk)
+    if m == 0 and n is None:
+        return _mkrep(body, True, True, nstk)
+    if m == 1 and n == 1:
+        return body
+    if m == 1 and n is None:
+        return _mkrep(body, False, True, nstk)
+    copies = _clone(body)
+    k = 1
+    while k < m:
+        copies.extend(_clone(body))
+        k += 1
+    if n is not None and k < n:
+        raised = _clone(body)
+        for inst in raised:
+            inst.nstk += 2
+        rest = [_Inst(_SKIP, len(body), 1, nstk + 2), *raised]
+        while k < n:
+            copies.extend(_clone(rest))
+            k += 1
+    elif n is None:
+        raised = _clone(body)
+        for inst in raised:
+            inst.nstk += 3
+        copies.append(_Inst(_LOOP, len(body), 1, nstk + 3))
+        copies.extend(raised)
+        copies.append(_Inst(_NEXT, len(body), 1, nstk))
+    if m == 0:
+        return _mkrep(copies, True, False, nstk)
+    return copies
+
+
+class _Exec:
+    """One unanchored scan.  Each node holds at most one path."""
+
+    def __init__(self, prog: Prog, text: str) -> None:
+        self.prog = prog
+        self.text = text
+        n = len(prog.insts)
+        self.chars: list[tuple[int, list[int]] | None] = [None] * n
+        self.eps: list[tuple[int, list[int]] | None] = [None] * n
+        self.pending: list[int] = []
+        self.queued: set[int] = set()
+        self.best: tuple[int, int, int] | None = None
+        self.bestmin = 0
+        self.minvoff = prog.maxstk + 2
+        self.nestoff = self.minvoff + 1
+        self.slen = self.nestoff + prog.nmin + 2
+
+    def fresh(self) -> list[int]:
+        stack = [_NONE] * self.slen
+        for i in range(self.prog.nmin):
+            stack[self.nestoff + i] = 0
+        return stack
+
+    def inject(self, pos: int) -> None:
+        self.add(0, (pos, self.fresh()), self.prog.insts[0].nstk)
+
+    def idle(self) -> bool:
+        return not self.pending and all(slot is None for slot in self.chars)
+
+    def advance(self, pos: int) -> None:
+        ch = self.text[pos]
+        nxt: list[tuple[int, list[int]] | None] = [None] * len(self.prog.insts)
+        self.eps = [None] * len(self.prog.insts)
+        self.pending = []
+        self.queued = set()
+        for k, slot in enumerate(self.chars):
+            if slot is None:
+                continue
+            inst = self.prog.insts[k]
+            if inst.kind == _BYTE and ch in inst.chars:  # type: ignore[operator]
+                dest = k + 1
+                if self.prog.insts[dest].kind == _BYTE:
+                    self._store(nxt, dest, slot, inst.nstk)
                 else:
-                    cur = emit((_SPLIT, start, cur, True))
-            return cur
-        if t is Repeat:
-            inner, lo, hi, minimal = node.node, node.min, node.max, node.minimal  # type: ignore[attr-defined]
-            rid = None
-            if minimal:
-                rid = nmin
-                nmin += 1
-                after = emit((_EXIT, rid, nxt))
-            else:
-                after = nxt
-            if hi is None:
-                split = emit((_SPLIT, 0, 0, False))
-                body = build(inner, split)
-                insts[split] = (_SPLIT, body, after, False)
-                cur = split
-            else:
-                cur = after
-                for _ in range(hi - lo):
-                    body = build(inner, cur)
-                    cur = emit((_SPLIT, body, after, False))
-            for _ in range(lo):
-                cur = build(inner, cur)
-            if rid is not None:
-                cur = emit((_ENTER, rid, cur))
-            return cur
-        return nxt  # EMPTY
+                    self._store(self.eps, dest, slot, inst.nstk)
+        self.chars = nxt
 
-    match = emit((_MATCH,))
-    start = build(tree, match)
-    return insts, start, nmin
+    def closure(self, pos: int) -> None:
+        if self.prog.insts[0].kind != _BYTE and self.chars[0] is not None:
+            self.eps[0] = self.chars[0]
+            self.chars[0] = None
+            heapq.heappush(self.pending, 0)
+            self.queued.add(0)
+        while self.pending:
+            k = heapq.heappop(self.pending)
+            self.queued.discard(k)
+            slot = self.eps[k]
+            if slot is None:
+                continue
+            if self.best is not None and slot[0] > self.best[0]:
+                continue
+            inst = self.prog.insts[k]
+            nstk = inst.nstk
+            kind = inst.kind
+            if kind == _EXIT:
+                self.accept(slot, pos)
+            elif kind == _FORK:
+                priority = _NONE
+                at = k
+                while True:
+                    self.add(at + 1, slot, nstk, [priority])
+                    at = at + 1 + self.prog.insts[at].a0
+                    priority = (priority - 1) & _NONE
+                    if self.prog.insts[at].kind == _JOIN:
+                        break
+            elif kind == _GOTO:
+                self.add(k + 1 + inst.a1, slot, nstk)
+            elif kind in (_JOIN, _SUBR):
+                self.add(k + 1, slot, nstk)
+            elif kind == _LOOP:
+                self.add(k + 1, slot, nstk, [pos, _NONE, pos])
+                if inst.a1:
+                    self.add(k + 1 + inst.a0, slot, nstk, [pos, 0, pos])
+            elif kind == _MINB:
+                stack = slot[1][:]
+                _clear_bits(stack, self.minvoff, inst.a0)
+                self.add(k + 1, (slot[0], stack), nstk)
+            elif kind == _MINL:
+                self.add(k + 1, slot, nstk, [pos])
+            elif kind == _MINR:
+                stack = slot[1][:]
+                level = inst.a0
+                mininc = pos - stack[nstk]
+                oldlen = _NONE - stack[level]
+                mininc -= stack[self.nestoff + level]
+                stack[self.nestoff + level] = 0
+                stack[level] = (_NONE - (oldlen + mininc)) & _NONE
+                i = level
+                while i > 0:
+                    i -= 1
+                    oldlen = _NONE - stack[i]
+                    stack[i] = (_NONE - (oldlen + mininc)) & _NONE
+                    stack[self.nestoff + i] = (stack[self.nestoff + i] + mininc) & _NONE
+                self.add(k + 1, (slot[0], stack), nstk)
+            elif kind == _NEXT:
+                self.add(k + 1, slot, nstk)
+                if inst.a1 and pos > slot[1][nstk + 2]:
+                    self.add(k - inst.a0, slot, nstk + 3, [slot[1][nstk], (slot[1][nstk + 1] - 1) & _NONE, pos])
+            elif kind == _SKIP:
+                self.add(k + 1, slot, nstk, [pos, 1 ^ inst.a1])
+                self.add(k + 1 + inst.a0, slot, nstk, [pos, 0 ^ inst.a1])
+            elif kind == _SUBL:
+                stack = slot[1][:]
+                stack[nstk - 1] = pos
+                self.add(k + 1, (slot[0], stack), nstk)
+            elif kind == _BOL:
+                if pos == 0:
+                    self.add(k + 1, slot, nstk)
+            elif kind == _EOL:
+                if pos == len(self.text):
+                    self.add(k + 1, slot, nstk)
+
+    def accept(self, slot: tuple[int, list[int]], pos: int) -> None:
+        count = slot[1][0] if self.prog.nmin else _NONE
+        valid = self.prog.nmin > 0 and slot[1][self.minvoff] < (1 << 63)
+        take = self.best is None or slot[0] < self.best[0] or (
+            slot[0] == self.best[0] and pos > self.best[1] and ((not valid) or count >= self.bestmin)
+        )
+        if take:
+            self.best = (slot[0], pos, count)
+            if valid:
+                self.bestmin = max(self.bestmin, count)
+
+    def add(self, k: int, slot: tuple[int, list[int]], nstk: int, pending: list[int] | None = None) -> None:
+        beg, stack = slot
+        if pending:
+            stack = stack[:]
+            base = nstk - len(pending)
+            for j, value in enumerate(pending):
+                stack[base + j] = value & _NONE
+        dest = self.chars if self.prog.insts[k].kind == _BYTE else self.eps
+        self._store(dest, k, (beg, stack), nstk, copied=pending is not None)
+
+    def _store(
+        self,
+        dst: list[tuple[int, list[int]] | None],
+        k: int,
+        slot: tuple[int, list[int]],
+        nstk: int,
+        copied: bool = False,
+    ) -> None:
+        old = dst[k]
+        if old is None or _better(slot, old, nstk, self.minvoff, self.prog.nmin):
+            # Share the stack until a later step writes it.
+            dst[k] = slot if copied else (slot[0], slot[1])
+            if dst is self.eps and k not in self.queued:
+                self.queued.add(k)
+                heapq.heappush(self.pending, k)
 
 
-def _match_end(
-    prog: list[tuple], start: int, nmin: int, text: str, at: int, offsets: list[int]
-) -> int:
-    threads = _closure(prog, text, at, [(start, _Thread(nmin))], offsets)
-    best_end = -1
-    best_score = 0
-    pos = at
+def _better(new: tuple[int, list[int]], old: tuple[int, list[int]], nstk: int, minvoff: int, nmin: int) -> bool:
+    if new[0] != old[0]:
+        return new[0] < old[0]
+    for i in range(nstk):
+        if new[1][i] != old[1][i]:
+            return new[1][i] > old[1][i]
+    return nmin > 0 and new[1][minvoff] > old[1][minvoff]
+
+
+def _clear_bits(stack: list[int], minvoff: int, level: int) -> None:
+    w = level // 64
+    bit = 1 << (63 - level % 64)
+    bit |= (-bit) & _NONE
     while True:
-        accepts = [t for pc, group in threads.items() if prog[pc][0] == _MATCH for t in group]
-        # Left alternative first, then a path that finished a shortest
-        # repetition. Only this first accept sets the bound.
-        accepts.sort(key=lambda t: (t.pri, not t.minvalid, sum(t.counts)))
-        if accepts and best_end < 0:
-            best_end = pos
-            best_score = _score(accepts[0]) if accepts[0].minvalid else 0
-        if best_end >= 0:
-            for t in accepts:
-                score = _score(t)
-                if pos > best_end and ((not t.minvalid) or score >= best_score):
-                    best_end = pos
-                    if t.minvalid:
-                        best_score = max(best_score, score)
-        if pos == len(text) or not threads:
+        stack[minvoff + w] &= ~bit & _NONE
+        bit = _NONE
+        if w == 0:
             break
-        # Once a shortest repetition has fixed the bound, a thread still
-        # inside one can only lengthen it. Those later accepts are rejected.
-        if (
-            best_end >= 0
-            and best_score > 0
-            and all(
-                prog[pc][0] == _MATCH or all(t.enters for t in group)
-                for pc, group in threads.items()
-            )
-        ):
-            break
-        ch = text[pos]
-        stepped: list[tuple[int, _Thread]] = []
-        for pc, group in threads.items():
-            inst = prog[pc]
-            if inst[0] == _BYTE and ch in inst[1]:
-                for t in group:
-                    stepped.append((inst[2], t.copy()))
-        pos += 1
-        threads = _closure(prog, text, pos, stepped, offsets)
-    return best_end
-
-
-def _score(t: _Thread) -> int:
-    return (10**9 - sum(t.counts)) if t.minvalid else 0
-
-
-def _closure(
-    prog: list[tuple],
-    text: str,
-    pos: int,
-    seeds: list[tuple[int, _Thread]],
-    offsets: list[int],
-) -> dict[int, list[_Thread]]:
-    best: dict[int, list[_Thread]] = {}
-    seen: set[tuple] = set()
-    stack = list(seeds)
-    while stack:
-        pc, thread = stack.pop()
-        # Priority can grow when an alternative is re-entered inside a
-        # repeat, so the visit key ignores it. Expand again only when a
-        # better priority arrives.
-        key = (pc, tuple(thread.counts), thread.minvalid)
-        prev = next((item for item in seen if item[0] == key), None)
-        if prev is not None and thread.pri >= prev[1]:
-            continue
-        seen.discard(prev)
-        seen.add((key, thread.pri))
-        inst = prog[pc]
-        kind = inst[0]
-        if kind == _SPLIT:
-            right = thread.copy()
-            if inst[3]:
-                right.pri += 1
-            stack.append((inst[2], right))
-            stack.append((inst[1], thread))
-        elif kind == _ENTER:
-            nxt = thread.copy()
-            nxt.enters.append((inst[1], pos))
-            stack.append((inst[2], nxt))
-        elif kind == _EXIT:
-            nxt = thread.copy()
-            rid, began = nxt.enters.pop()
-            nxt.counts[rid] += offsets[pos] - offsets[began]
-            nxt.minvalid = True
-            stack.append((inst[2], nxt))
-        elif kind == _BOL:
-            if pos == 0:
-                stack.append((inst[1], thread))
-        elif kind == _EOL:
-            if pos == len(text):
-                stack.append((inst[1], thread))
-        elif kind == _MATCH:
-            best.setdefault(pc, []).append(thread)
-        else:
-            slot = best.get(pc)
-            rank = (thread.pri, thread.minvalid, sum(thread.counts))
-            if slot is None or rank < (slot[0].pri, slot[0].minvalid, sum(slot[0].counts)):
-                best[pc] = [thread]
-    return best
+        w -= 1
