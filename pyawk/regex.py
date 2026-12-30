@@ -898,6 +898,9 @@ def _source_has_minimal(ere: str) -> bool:
 def _has_minimal(node: object) -> bool:
     """True if the tree contains a POSIX.1-2024 shortest repetition."""
     t = type(node)
+    if t is Group:
+        # Grouped trees keep parentheses, so a nested ``a*?`` sits under Group.
+        return _has_minimal(node.node)  # type: ignore[attr-defined]
     if t is Repeat:
         return bool(node.minimal) or _has_minimal(node.node)  # type: ignore[attr-defined]
     if t is Cat:
@@ -905,6 +908,18 @@ def _has_minimal(node: object) -> bool:
     if t is Alt:
         return any(_has_minimal(b) for b in node.branches)  # type: ignore[attr-defined]
     return False
+
+
+def _grouped_minimal(ere: str) -> object | None:
+    """The grouped tree when ``ere`` really has a shortest repetition.
+
+    The source text is only a prefilter: ``[*?]`` contains ``*?`` but is a
+    bracket expression. The grouped tree is what decides.
+    """
+    if not _source_has_minimal(ere):
+        return None
+    grouped = parse_grouped(ere)
+    return grouped if _has_minimal(grouped) else None
 
 
 def _backtrack_safe(node: object) -> bool:
@@ -1225,10 +1240,10 @@ class LongestPattern:
         self._probed: str | None = None  # the string self._budget belongs to
         self._budget = 0
         self._minimal = None
-        if ere is not None and (_has_minimal(tree) or _source_has_minimal(ere)):
+        grouped = _grouped_minimal(ere) if ere is not None else None
+        if grouped is not None:
             from pyawk.minimal import compile_prog, program_size
 
-            grouped = parse_grouped(ere)
             if program_size(grouped) > NFA_LIMIT:
                 raise AwkRuntimeError(
                     f"bad regular expression /{ere}/: too big (needs more than {NFA_LIMIT} automaton states)"
@@ -1489,19 +1504,23 @@ def _compile_uncached(ere: str) -> tuple[tuple[Pattern, Pattern], int]:
     """Compile ``ere``; return (the yes/no pattern, the span pattern) and
     the number of automaton states they may build (0 if none)."""
     tree = parse(ere)
-    if _source_has_minimal(ere):
+    grouped = _grouped_minimal(ere)
+    if grouped is not None:
         # The ordinary tree can drop a shortest marker when it simplifies
-        # a repeated anchor, so the source decides as well as the tree.
-        # Count the expanded shortest-match program before the NFA is built:
-        # a repeat of an empty body has NFA size 0 and can still expand hugely.
+        # a repeated anchor, so the grouped tree decides. Count the expanded
+        # shortest-match program before the NFA is built: a repeat of an
+        # empty body has NFA size 0 and can still expand hugely.
         from pyawk.minimal import program_size
 
-        if program_size(parse_grouped(ere)) > NFA_LIMIT:
+        size = program_size(grouped)
+        if size > NFA_LIMIT:
             raise AwkRuntimeError(
                 f"bad regular expression /{ere}/: too big (needs more than {NFA_LIMIT} automaton states)"
             )
         lp = LongestPattern(tree, None, ere)
-        return (lp, lp), _nfa_size(tree)
+        # Charge the stored program as well as the ordinary tree. Otherwise
+        # a pattern such as (){32767}? is cached with a state count of 0.
+        return (lp, lp), _nfa_size(tree) + size
     try:
         py = re.compile(_emit(tree), re.DOTALL)
     except (re.error, RecursionError, OverflowError) as exc:

@@ -74,7 +74,8 @@ def _node_size(node: object) -> int:
         return sum(_node_size(item) for item in node.items)  # type: ignore[attr-defined]
     if t is Alt:
         branches = node.branches  # type: ignore[attr-defined]
-        return sum(_node_size(branch) for branch in branches) + len(branches) + 2
+        # One Fork, one Goto before each branch after the first, and one Join.
+        return sum(_node_size(branch) for branch in branches) + len(branches) + 1
     if t is Repeat:
         body = _node_size(node.node)  # type: ignore[attr-defined]
         if node.minimal:  # type: ignore[attr-defined]
@@ -251,13 +252,21 @@ def _alt(branches: list[object], nstk: int, nmin: list[int]) -> list[_Inst]:
 
 
 def _repeat(node: object, nstk: int, nmin: list[int]) -> list[_Inst]:
+    lo, hi = node.min, node.max  # type: ignore[attr-defined]
+    minimal = bool(node.minimal)  # type: ignore[attr-defined]
+    if hi == 0:
+        # ``{0}`` matches the empty string. Building the body first would
+        # emit every discarded copy, and ``((a{32767}){32767}){0}`` is
+        # more than a billion instructions.
+        if minimal:
+            nmin[0] = max(nmin[0], 1)
+            return [_Inst(_MINB, nstk=nstk)]
+        return []
     body = _build(node.node, nstk, nmin)  # type: ignore[attr-defined]
     if any(inst.kind in (_MINB, _MINL, _MINR) for inst in body):
         _raise(body, nmin)
-    minimal = bool(node.minimal)  # type: ignore[attr-defined]
     if minimal:
         body = _minimize(body, nstk, nmin)
-    lo, hi = node.min, node.max  # type: ignore[attr-defined]
     if lo == 0 and hi is None:
         seq = _mkrep(body, True, True, nstk)
     elif lo == 1 and hi is None:

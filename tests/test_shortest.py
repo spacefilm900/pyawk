@@ -60,8 +60,9 @@ def test_empty_shortest_match_does_not_separate_records() -> None:
 
 
 def test_utf8_shortest_match_counts_characters() -> None:
-    # gawk 5.4.1 counts bytes, so this UTF-8 case follows the ASCII string
-    # "ae", where gawk's RLENGTH is 2.
+    # In UTF-8 mode pyawk counts characters, not bytes (DESIGN.md).
+    # "é" is one character, so match("aé", /.*.+?/) has the same length
+    # as the ASCII string "ae".
     out = run("en_US.UTF-8", "", "", 'BEGIN { print match("aé", /.*.+?/), RLENGTH }')
     assert out == "1 2\n"
 
@@ -92,3 +93,54 @@ def test_utf8_shortest_match_stays_on_character_boundaries() -> None:
 def test_stacked_repeat_keeps_the_older_reading() -> None:
     out = run("C", "", "", 'BEGIN { print match("aaa", /a+??/), RLENGTH }')
     assert out == "1 3\n"
+
+
+def test_literal_shortest_marker_is_not_a_shortest_repetition() -> None:
+    # ``[*?]`` is a bracket expression. The characters ``*?`` are literal,
+    # so this ordinary pattern must not take the shortest-match size check.
+    from pyawk.regex import compile_ere, compile_span
+
+    compile_ere("(){1000}{1000}[*?]")
+    # A bracket matches one character, so ``[*?]`` matches the ``*``.
+    matched = compile_span("[*?]").search("*?")
+    assert matched is not None and matched.span() == (0, 1)
+
+
+def test_shortest_program_counts_against_the_compile_cache() -> None:
+    # ``(){32767}?`` simplifies to an empty ordinary tree, but the stored
+    # shortest-match program still has more than 100000 instructions.
+    from pyawk import regex
+    from pyawk.minimal import program_size
+    from pyawk.regex import compile_ere, parse_grouped
+
+    ere = "(){32767}?"
+    regex._compile.cache_clear()
+    try:
+        compile_ere(ere)
+        charged = regex._compile.entries[ere][1]
+        assert charged >= program_size(parse_grouped(ere))
+    finally:
+        regex._compile.cache_clear()
+
+
+def test_zero_repeat_does_not_build_a_discarded_body() -> None:
+    # The compiled program is tiny, but building the {0} body first would
+    # emit about a billion instructions and not finish in this test.
+    import time
+
+    from pyawk.regex import compile_span
+
+    ere = "((a{32767}){32767}){0}b+?"
+    started = time.monotonic()
+    matched = compile_span(ere).search("xb")
+    assert time.monotonic() - started < 2.0
+    assert matched is not None and matched.span() == (1, 2)
+
+
+def test_alternative_size_matches_the_emitted_program() -> None:
+    # A two-branch alternative emits one Fork, one Goto and one Join.
+    from pyawk.minimal import compile_prog, program_size
+    from pyawk.regex import parse_grouped
+
+    grouped = parse_grouped("(a|bc)+?")
+    assert program_size(grouped) == len(compile_prog(grouped).insts)
