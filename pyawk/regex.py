@@ -1226,9 +1226,14 @@ class LongestPattern:
         self._budget = 0
         self._minimal = None
         if ere is not None and (_has_minimal(tree) or _source_has_minimal(ere)):
-            from pyawk.minimal import compile_prog
+            from pyawk.minimal import compile_prog, program_size
 
-            self._minimal = compile_prog(parse_grouped(ere))
+            grouped = parse_grouped(ere)
+            if program_size(grouped) > NFA_LIMIT:
+                raise AwkRuntimeError(
+                    f"bad regular expression /{ere}/: too big (needs more than {NFA_LIMIT} automaton states)"
+                )
+            self._minimal = compile_prog(grouped)
 
     def dfas(self) -> list[_DFA]:
         """The automata built so far (for tests)."""
@@ -1483,6 +1488,14 @@ def _compile_uncached(ere: str) -> tuple[tuple[Pattern, Pattern], int]:
     if _source_has_minimal(ere):
         # The ordinary tree can drop a shortest marker when it simplifies
         # a repeated anchor, so the source decides as well as the tree.
+        # Count the expanded shortest-match program before the NFA is built:
+        # a repeat of an empty body has NFA size 0 and can still expand hugely.
+        from pyawk.minimal import program_size
+
+        if program_size(parse_grouped(ere)) > NFA_LIMIT:
+            raise AwkRuntimeError(
+                f"bad regular expression /{ere}/: too big (needs more than {NFA_LIMIT} automaton states)"
+            )
         lp = LongestPattern(tree, None, ere)
         return (lp, lp), _nfa_size(tree)
     try:

@@ -55,6 +55,65 @@ class Prog:
         self.maxstk = max((inst.nstk for inst in insts), default=0)
 
 
+def program_size(tree: object) -> int:
+    """Instructions the shortest-match program would emit, including Exit."""
+    return _node_size(tree) + 1
+
+
+def _node_size(node: object) -> int:
+    t = type(node)
+    if t is Chars or node is BOL or node is EOL:
+        return 1
+    if t is Group:
+        return _node_size(node.node) + 2  # type: ignore[attr-defined]
+    if t is Cat:
+        return sum(_node_size(item) for item in node.items)  # type: ignore[attr-defined]
+    if t is Alt:
+        branches = node.branches  # type: ignore[attr-defined]
+        return sum(_node_size(branch) for branch in branches) + len(branches) + 2
+    if t is Repeat:
+        body = _node_size(node.node)  # type: ignore[attr-defined]
+        if node.minimal:  # type: ignore[attr-defined]
+            body += 2
+        size = _repeat_size(body, node.min, node.max)  # type: ignore[attr-defined]
+        if node.minimal:  # type: ignore[attr-defined]
+            size += 1
+        return size
+    return 0
+
+
+def _repeat_size(body: int, lo: int, hi: int | None) -> int:
+    if hi is None and lo in (0, 1):
+        return body + 2
+    if lo == 0 and hi == 1:
+        return body + 1
+    if lo == 1 and hi == 1:
+        return body
+    return _braces_size(body, lo, hi)
+
+
+def _braces_size(body: int, m: int, n: int | None) -> int:
+    if n == 0:
+        return 0
+    if m == 0 and n == 1:
+        return body + 1
+    if m == 0 and n is None:
+        return body + 2
+    if m == 1 and n == 1:
+        return body
+    if m == 1 and n is None:
+        return body + 2
+    copies = max(m, 1)
+    size = body * copies
+    if n is not None and copies < n:
+        size += (n - copies) * (body + 1)
+    elif n is None:
+        size += body + 2
+    if m == 0:
+        size += 1
+    return size
+
+
 def compile_prog(tree: object) -> Prog:
     """Compile a grouped syntax tree."""
     nmin = [0]
