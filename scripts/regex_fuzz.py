@@ -107,6 +107,21 @@ def regenerate(entries: list[rc.Entry], jobs: int, utf8: bool = False) -> dict:
     # Find the voters first: a missing one stops the run here, before any
     # work (raises references.MissingReference).
     commands = references.commands(voters)
+    # These four records follow POSIX.1-2024, which gawk 5.4 implements.
+    # An older gawk still reads a+? as (a+)?, and must not rewrite them.
+    if not utf8 and "gawk" in commands:
+        probe = subprocess.run(
+            [*commands["gawk"], 'BEGIN { print match("aaa", /a+?/), RLENGTH }'],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=dict(os.environ, LC_ALL="C"),
+        )
+        if probe.stdout.strip() != "1 1":
+            raise SystemExit(
+                "regex_fuzz: this gawk does not implement POSIX.1-2024 shortest matching; "
+                "refusing to rewrite the recorded a+?, a*?, a?? and a{1}? answers"
+            )
 
     def answers(entry: rc.Entry) -> dict[str, list[str]]:
         return {name: run_reference(commands[name], entry) for name in voters}

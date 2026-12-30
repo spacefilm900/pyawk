@@ -295,10 +295,15 @@ def random_patterns(count: int = 300, seed: int = 1) -> list[Entry]:
 #   here is accidental; onetrue-awk's error is the consistent rule that
 #   the majority applies to ``a|``, ``|a``, ``(|b)`` and ``(a|)b``.
 # DESIGN.md lists these as decisions taken against the plain vote.
+_SHORTEST = "POSIX.1-2024 shortest match: gawk 5.4.1, not the older majority reading"
 _COLLATING = "collating symbol / equivalence class: POSIX (gawk) rather than mawk/onetrue bugs"
 _TWO_BUGS = "error only from two different bugs: mawk rejects $( at a branch start, onetrue a non-leading ^"
 # The reference named "none" means: record nothing, test nothing.
 OVERRIDES: dict[str, tuple[str, str]] = {
+    "a+?": ("gawk", _SHORTEST),
+    "a*?": ("gawk", _SHORTEST),
+    "a??": ("gawk", _SHORTEST),
+    "a{1}?": ("gawk", _SHORTEST),
     **{
         p: ("gawk", _COLLATING)
         for p in (

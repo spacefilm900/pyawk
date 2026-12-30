@@ -25,7 +25,7 @@ It has its own POSIX Extended Regular Expression (ERE) engine
 parsed into an abstract syntax tree and compiled to Python closures before
 they run.
 
-The target is POSIX AWK (including POSIX 2024 `nextfile`). Where POSIX is
+The target is POSIX.1-2024 AWK (IEEE Std 1003.1-2024), including `nextfile` and shortest matching (`*?`, `+?`, `??`, `{m,n}?`). Where POSIX is
 silent or the reference awks disagree, the tie-break in "Standing rules"
 below applies. The README's "Scope" table lists what is supported.
 
@@ -165,6 +165,8 @@ These come from the owner (Keith Haviland) and apply to every change:
 
 * The interpreter is MIT, copyright (c) 2026 Keith Haviland; see
   [LICENSE](LICENSE).
+* The shortest-match code adapts MinRX under BSD-2-Clause; see
+  [MINRX-LICENSE](MINRX-LICENSE).
 * `awk_tests/gawk/` is GNU Awk 5.4.1 test data, GPL v3 or later; see
   [awk_tests/gawk/NOTICE.md](awk_tests/gawk/NOTICE.md) and
   [awk_tests/gawk/LICENSE-GPL-3.0.txt](awk_tests/gawk/LICENSE-GPL-3.0.txt).

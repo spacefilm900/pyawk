@@ -40,6 +40,8 @@ Without installing, `python3 -m pyawk` works the same way from the top of
 the repository. [examples/](examples/README.md) has three small programs
 with comments.
 
+pyawk is based on POSIX.1-2024 (IEEE Std 1003.1-2024, The Open Group Base Specifications Issue 8), including `nextfile` and shortest matching (`*?`, `+?`, `??`, `{m,n}?`). The few places where it deliberately differs are recorded in DESIGN.md.
+
 **Deliberate choices.** Where POSIX leaves a behaviour open, or the usual
 awks disagree, pyawk follows POSIX first, then the majority of onetrue-awk,
 `gawk --posix` and mawk. Each choice is written down in
@@ -283,8 +285,9 @@ of places where mawk (the reference used for `.out`) differs from POSIX.
 
 MIT, copyright (c) 2026 Keith Haviland; see [LICENSE](LICENSE).
 
-The interpreter code is MIT. The imported test suites under
-`awk_tests/` have their own licences:
+The interpreter code is MIT. The shortest-match code adapts MinRX
+under BSD-2-Clause; see [MINRX-LICENSE](MINRX-LICENSE). The imported
+test suites under `awk_tests/` have their own licences:
 
 - `awk_tests/gawk/` — GNU Awk (gawk) 5.4.1 tests, GPL v3 or later;
   see [awk_tests/gawk/NOTICE.md](awk_tests/gawk/NOTICE.md) and
