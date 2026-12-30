@@ -589,15 +589,18 @@ in `tests/test_regex_engine.py` (references run with LC_ALL=C):
 | `a{2}+`, `a{2}*` | undefined | `a{2,}` | `(a{2})+` | `(a{2})+` | `(a{2})+` (majority) |
 | `a*+`, `a**`, `a?*` | undefined | `a*` | `a*` | `a*` | `a*` (all agree) |
 | `^` after other items (`b*^a`, `(a\|^b)c`, five random patterns) | an anchor anywhere (9.4.9: clear) | error | anchor | anchor, wrong lengths on the random five | anchor (POSIX) |
-| `a+?`, `a*?` (POSIX 2024 minimal repetition) | **clear**: `?` after a repeat makes it leftmost-*shortest* | `(a+)?` | shortest (`match("aaaaa", /a+?/)` gives 1,1) | `(a+)?` | `(a+)?`. **Open** (see below) |
+| `a+?`, `a*?` (POSIX 2024 minimal repetition) | **clear**: `?` after a repeat makes it leftmost-*shortest* | `(a+)?` | shortest (`match("aaaaa", /a+?/)` gives 1,1) | `(a+)?` | shortest, following POSIX and gawk 5.4.1 |
 
-*Open: POSIX 2024 minimal repetition.* POSIX.1-2024 added `*?`, `+?`,
-`??` and `{m,n}?` to EREs. gawk 5.4 implements them even with --posix;
-mawk and onetrue-awk (and pyawk) still read `a+?` as `(a+)?`. POSIX is
-clear, so by the project's rule pyawk should follow it, but it is a new
-matching mode for the engine (shortest instead of longest for that item,
-in the automata as well as the Python path), so it is left for the
-user to decide.
+*Shortest matching follows POSIX.1-2024* (decision of 30 December 2026).
+`*?`, `+?`, `??` and `{m,n}?` are shortest repetitions. gawk 5.4.1
+implements them both with and without `--posix`. Mixed patterns and
+alternatives follow gawk 5.4.1. Two repeat operators in a row stay
+undefined and keep the older reading, so `a+??` is still `((a+)? )?`.
+An empty match still does not separate records when RS is a regex.
+POSIX leaves a multi-character RS unspecified. gawk 5.4.1's `match()`
+says `a*?` matches the empty string, but `RS = "a*?"` still splits
+records in gawk; pyawk keeps the empty-match rule. The shared table is
+`awk_tests/shortest_match.json`.
 * *Imported gawk test regrange.* It now runs with gawk's `.ok`
   (`import_gawk.REGEX_POSIX`). The vote was split only on collating symbols
   in ranges.

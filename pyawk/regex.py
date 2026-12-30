@@ -52,7 +52,9 @@ lists the decisions.  In short:
 * ``{n}``, ``{n,}``, ``{n,m}`` are intervals; a ``{`` not followed by a
   digit is a literal; ``{n`` without its ``}`` or ``{2,1}`` is an error.
 * Each repeat operator applies to everything before it: ``a{2}+`` is
-  ``(a{2})+``, ``a+?`` is ``(a+)?`` (never Python's lazy ``+?``).
+  ``(a{2})+``. A single repeat followed by ``?`` is a POSIX.1-2024
+  shortest repetition, so ``a+?`` matches as few ``a``s as it can.
+  Two repeat operators in a row keep the older reading.
 * An operator with nothing to repeat (``*a``, ``(+a)``, ``a|?b``) is an
   error, except right after ``^``: ``^+`` is ``^``, ``^*``/``^?`` vanish.
 * Empty alternatives (``a|``, ``(|b)``) are errors; ``()`` is allowed.

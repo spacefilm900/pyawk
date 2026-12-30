@@ -25,7 +25,7 @@ It has its own POSIX Extended Regular Expression (ERE) engine
 parsed into an abstract syntax tree and compiled to Python closures before
 they run.
 
-The target is POSIX AWK (including POSIX 2024 `nextfile`). Where POSIX is
+The target is POSIX.1-2024 AWK (IEEE Std 1003.1-2024), including `nextfile` and shortest matching (`*?`, `+?`, `??`, `{m,n}?`). Where POSIX is
 silent or the reference awks disagree, the tie-break in "Standing rules"
 below applies. The README's "Scope" table lists what is supported.
 
