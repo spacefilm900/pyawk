@@ -596,11 +596,23 @@ in `tests/test_regex_engine.py` (references run with LC_ALL=C):
 implements them both with and without `--posix`. Mixed patterns and
 alternatives follow gawk 5.4.1. Two repeat operators in a row stay
 undefined and keep the older reading, so `a+??` is still `((a+)? )?`.
-An empty match still does not separate records when RS is a regex.
-POSIX leaves a multi-character RS unspecified. gawk 5.4.1's `match()`
-says `a*?` matches the empty string, but `RS = "a*?"` still splits
-records in gawk; pyawk keeps the empty-match rule. The shared table is
-`awk_tests/shortest_match.json`.
+The matcher keeps one path per automaton node. Each iteration of a
+shortest repetition is wrapped separately, one counter is kept per
+nesting level, and competing paths are merged by the same ordering gawk
+5.4.1 uses. The scan is unanchored: a match that starts later can be
+found before the leftmost match has finished, and that earlier minimized
+count stays in force. In UTF-8 mode, match lengths and the minimized
+counts are in characters. gawk 5.4.1 counts bytes here:
+`match("aé", /.*.+?/)` gives RLENGTH 1, while the same pattern on the
+ASCII string `ae` gives 2, and pyawk gives 2 for `aé`. An empty match
+still does not separate records when RS is a regex. POSIX leaves a
+multi-character RS unspecified. With `--posix`, gawk 5.4.1 does not
+compile a multi-character RS as a regular expression: `set_RS` in `io.c`
+builds the RS regex only when `--posix` is off. Under `--posix`,
+`RS = "a*?"` therefore separates on the first character `a`. pyawk keeps
+the same match `match()` uses. The shared table is
+`awk_tests/shortest_match.json`. `scripts/shortest_fuzz.py` compares
+random patterns with gawk.
 * *Imported gawk test regrange.* It now runs with gawk's `.ok`
   (`import_gawk.REGEX_POSIX`). The vote was split only on collating symbols
   in ranges.

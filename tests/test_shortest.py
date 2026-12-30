@@ -59,6 +59,20 @@ def test_empty_shortest_match_does_not_separate_records() -> None:
     assert out == "1 abc\n"
 
 
+def test_utf8_shortest_match_counts_characters() -> None:
+    # gawk 5.4.1 counts bytes, so this UTF-8 case follows the ASCII string
+    # "ae", where gawk's RLENGTH is 2.
+    out = run("en_US.UTF-8", "", "", 'BEGIN { print match("aé", /.*.+?/), RLENGTH }')
+    assert out == "1 2\n"
+
+
+def test_posix_gawk_rs_uses_the_first_character() -> None:
+    # With --posix, gawk 5.4.1 does not treat a multi-character RS as a
+    # regex. pyawk keeps the regex rule: "bc" separates "abc" into "a".
+    out = run("C", "bc", "", 'BEGIN { RS = "bc" } { print NR, $0 }', "abc")
+    assert out == "1 a\n"
+
+
 def test_stacked_repeat_keeps_the_older_reading() -> None:
     out = run("C", "", "", 'BEGIN { print match("aaa", /a+??/), RLENGTH }')
     assert out == "1 3\n"
