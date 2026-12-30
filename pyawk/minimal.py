@@ -171,10 +171,15 @@ def _closure(
     stack = list(seeds)
     while stack:
         pc, thread = stack.pop()
-        key = (pc, tuple(thread.counts), thread.minvalid, thread.pri)
-        if key in seen:
+        # Priority can grow when an alternative is re-entered inside a
+        # repeat, so the visit key ignores it. Expand again only when a
+        # better priority arrives.
+        key = (pc, tuple(thread.counts), thread.minvalid)
+        prev = next((item for item in seen if item[0] == key), None)
+        if prev is not None and thread.pri >= prev[1]:
             continue
-        seen.add(key)
+        seen.discard(prev)
+        seen.add((key, thread.pri))
         inst = prog[pc]
         kind = inst[0]
         if kind == _SPLIT:
