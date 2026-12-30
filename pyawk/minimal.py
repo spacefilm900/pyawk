@@ -136,6 +136,17 @@ def _match_end(prog: list[tuple], start: int, nmin: int, text: str, at: int) -> 
                         best_score = max(best_score, score)
         if pos == len(text) or not threads:
             break
+        # Once a shortest repetition has fixed the bound, a thread still
+        # inside one can only lengthen it. Those later accepts are rejected.
+        if (
+            best_end >= 0
+            and best_score > 0
+            and all(
+                prog[pc][0] == _MATCH or all(t.enters for t in group)
+                for pc, group in threads.items()
+            )
+        ):
+            break
         ch = text[pos]
         stepped: list[tuple[int, _Thread]] = []
         for pc, group in threads.items():
