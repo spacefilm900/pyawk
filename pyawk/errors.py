@@ -1,10 +1,10 @@
 """Exception types used across the interpreter.
 
-Role in the pipeline (cli -> lexer -> parser -> AST -> compiler -> runtime):
-every stage reports problems by *raising* one of these exceptions.
-``cli.main`` catches
-the common base class ``AwkError``, prints ``pyawk: <message>`` and exits
-with status 2, so no other module has to know how errors are displayed.
+Role in the pipeline (cli -> lexer -> parser -> AST -> compiler ->
+runtime): every stage reports problems by *raising* one of these
+exceptions.  ``cli.main`` catches the common base class ``AwkError``,
+prints ``pyawk: <message>`` and exits with status 2, so no other module
+has to know how errors are displayed.
 
 Hierarchy (a subclass "is a" kind of its parent, so catching the parent
 catches it too)::
