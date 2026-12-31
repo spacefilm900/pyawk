@@ -1,8 +1,8 @@
 """Recursive-descent parser producing a :class:`pyawk.ast.Program`.
 
-Pipeline: cli -> lexer -> **parser** -> AST -> runtime.  The parser reads
-the token list from the lexer and builds the tree of ``ast`` nodes that the
-runtime executes.  Entry point: ``parse(source)``.
+Pipeline: cli -> lexer -> **parser** -> AST -> compiler -> runtime.  The
+parser reads the token list from the lexer and builds the tree of ``ast``
+nodes that the compiler turns into closures.  Entry point: ``parse(source)``.
 
 "Recursive descent" means one method per grammar rule, each calling the
 methods for the rules nested inside it.  For expressions there is one

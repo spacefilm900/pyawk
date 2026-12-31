@@ -2,10 +2,11 @@
 
 The interpreter is a classic pipeline; each stage lives in its own module:
 
-    cli.py      reads the command line and the program text
-    lexer.py    splits program text into tokens (words, numbers, operators)
-    parser.py   arranges tokens into a tree of nodes defined in ast.py
-    runtime.py  walks that tree, reading input records and producing output
+    cli.py       reads the command line and the program text
+    lexer.py     splits program text into tokens (words, numbers, operators)
+    parser.py    arranges tokens into a tree of nodes defined in ast.py
+    compiler.py  compiles that tree into Python closures, once, before the program runs
+    runtime.py   runs those closures, reading input records and producing output
 
 Supporting modules: values.py (AWK's string/number values), regex.py (AWK
 regular expressions translated to Python's), builtins.py (length, substr,

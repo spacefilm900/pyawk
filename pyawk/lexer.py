@@ -1,9 +1,9 @@
 """Tokenizer (lexer) for AWK source text: the first stage after the CLI.
 
-Pipeline: cli -> **lexer** -> parser -> AST -> runtime.  The lexer turns the
-program text into a flat list of ``Token`` objects (a word, a number, an
-operator, ...) that the parser then arranges into a tree.  Entry points:
-``tokenize(source)`` and ``process_escapes(text)``.
+Pipeline: cli -> **lexer** -> parser -> AST -> compiler -> runtime.  The
+lexer turns the program text into a flat list of ``Token`` objects (a word,
+a number, an operator, ...) that the parser then arranges into a tree.
+Entry points: ``tokenize(source)`` and ``process_escapes(text)``.
 
 Key responsibilities:
 
