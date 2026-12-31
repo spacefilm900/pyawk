@@ -161,6 +161,18 @@ These come from the owner (Keith Haviland) and apply to every change:
    in DESIGN.md and pin it with a test. BusyBox is not part of the
    tie-break.
 
+## Code style
+
+* **Comments.** Write moderately generous comments aimed at a bright
+  reader who does not know Python well. Explain what a part does and
+  why, and explain non-obvious Python idioms, without line-by-line
+  noise.
+* **Lint.** `ruff` with rules `E`, `F` and `W` only, at line length
+  120, as configured in `pyproject.toml`.
+* **Language.** Python 3.11 or later, with type hints.
+* **Changes.** Test first, keep each change small, and run the full
+  regression (`make check`) after each change.
+
 ## Licences
 
 * The interpreter is MIT, copyright (c) 2026 Keith Haviland; see

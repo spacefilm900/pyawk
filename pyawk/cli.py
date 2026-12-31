@@ -1,9 +1,10 @@
 """Command line interface: ``pyawk [-F fs] [-v var=val]... ('prog' | -f file...) [operand...]``.
 
-Role in the pipeline: **cli** -> lexer -> parser -> AST -> runtime.  This is
-the front door.  It works out the program text and settings from the command
-line, then hands the text to the parser and the resulting tree to the
-runtime.  It also turns errors into a message on stderr and exit status 2.
+Role in the pipeline: **cli** -> lexer -> parser -> AST -> compiler ->
+runtime.  This is the front door.  It works out the program text and settings
+from the command line, then hands the text to the parser and the resulting
+tree to the runtime, which has compiler.py turn it into closures and runs
+those.  It also turns errors into a message on stderr and exit status 2.
 
 Entry points:
 

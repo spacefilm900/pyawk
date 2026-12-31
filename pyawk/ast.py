@@ -1,14 +1,15 @@
-"""AST node definitions: the tree the parser builds and the runtime walks.
+"""AST node definitions: the tree the parser builds and the compiler compiles.
 
-Pipeline: cli -> lexer -> parser -> **AST** -> runtime.  An *abstract syntax
-tree* is the program's structure with the punctuation removed.  For example
-``print $1 + 2`` becomes::
+Pipeline: cli -> lexer -> parser -> **AST** -> compiler -> runtime.  An
+*abstract syntax tree* is the program's structure with the punctuation
+removed.  For example ``print $1 + 2`` becomes::
 
     Print(args=[Binary("+", Field(Num(1.0)), Num(2.0))])
 
-Every class here is pure data with no behaviour; ``runtime.py`` decides what
-each node *means*.  ``Program`` is the root: lists of BEGIN blocks, main
-rules and END blocks, plus a table of user-defined functions.
+Every class here is pure data with no behaviour; ``compiler.py`` decides what
+each node *does*, and ``runtime.py`` holds the state the compiled code works
+on.  ``Program`` is the root: lists of BEGIN blocks, main rules and END
+blocks, plus a table of user-defined functions.
 
 This module is imported as ``pyawk.ast`` (always relatively inside the
 package), so it never shadows the standard library ``ast`` module.
