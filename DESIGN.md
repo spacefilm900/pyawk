@@ -278,11 +278,11 @@ misuse (`x = 1; x[1] = 2`, a local array assigned as a scalar).
   mode `233` gives `é`. A plain string (`"65"`, `$1 ""`, a field `65abc`)
   gives its first character. An unset variable is a number too, so `%c`
   gives NUL and `%3c` two spaces and NUL. gawk (also `--posix`), mawk,
-  onetrue-awk and hawk all agree; pyawk 1.1 printed the first character
+  onetrue-awk and hawkr all agree; pyawk 1.1 printed the first character
   of the text (`6`). Two edges follow existing decisions: a field past
   `NF` is the empty string (see Values), so it prints nothing
-  (onetrue-awk, hawk; gawk and mawk print NUL), and a missing argument
-  prints nothing (hawk; the others stop with an error). Golden case
+  (onetrue-awk, hawkr; gawk and mawk print NUL), and a missing argument
+  prints nothing (hawkr; the others stop with an error). Golden case
   `builtins/printf_c_strnum`.
 * Arithmetic: division/modulo by zero is a runtime error (like all awks);
   `%` is C `fmod`; `^` overflows to inf.
@@ -1162,7 +1162,7 @@ where noted. References run with `LC_ALL=C.UTF-8`.
 | default FS and U+3000 / U+00A0 | not separators | not separators | not separators: space, tab, newline only |
 | multi-character `RS = "é\|x"` | regex | first character only | regex (onetrue, mawk, and pyawk's C mode; OVERRIDES `utf8/record_separator`) |
 | `"é" < "z"` | 0 | 0 | 0: comparison by code point (no locale collation) |
-| `"\200" < "é"`, `"\303" < "é"`, `"\377" < "😀"` (invalid bytes) | 1 1 0 | 1 1 0 | **1 1 0: strings compare by their bytes** (mawk and hawk too). For valid UTF-8 this is the same order as by code point; pyawk 1.1 compared Python strings, where an invalid byte (held as U+DC80..U+DCFF) sorted after `é` and before U+E000, giving 0 0 1. `charset.byte_order` gives the forms to compare, used by `<` `<=` `>` `>=`; `==` and `!=` need nothing, since strings and bytes map one to one. Nothing else in pyawk orders strings: `for (k in a)` visits keys in insertion order (the order is unspecified, and every reference differs), and regex ranges such as `[a-\377]` are left as they were (gawk rejects that range, onetrue-awk and mawk disagree) |
+| `"\200" < "é"`, `"\303" < "é"`, `"\377" < "😀"` (invalid bytes) | 1 1 0 | 1 1 0 | **1 1 0: strings compare by their bytes** (mawk and hawkr too). For valid UTF-8 this is the same order as by code point; pyawk 1.1 compared Python strings, where an invalid byte (held as U+DC80..U+DCFF) sorted after `é` and before U+E000, giving 0 0 1. `charset.byte_order` gives the forms to compare, used by `<` `<=` `>` `>=`; `==` and `!=` need nothing, since strings and bytes map one to one. Nothing else in pyawk orders strings: `for (k in a)` visits keys in insertion order (the order is unspecified, and every reference differs), and regex ranges such as `[a-\377]` are left as they were (gawk rejects that range, onetrue-awk and mawk disagree) |
 | `é = 1`, `-v é=1` (non-ASCII names) | syntax error / invalid -v | syntax error / fatal | errors (all three agree; mawk too) |
 | `printf "%٣d"`, `/a{٣}/` (Arabic-Indic digit) | not a width / not an interval | not a width / not an interval | ASCII digits only (Python's `isdigit()` would accept `٣`) |
 
