@@ -76,7 +76,7 @@ def test_printf_c_of_a_numeric_string_or_unset_value_uses_the_number() -> None:
     numeric string (a field "65") and the uninitialized value (0) are
     numeric; a string constant, or input that does not look numeric, gives
     its first character.  A missing argument still gives nothing.  gawk,
-    gawk --posix, mawk, onetrue-awk and hawk agree (pyawk v1.1 printed
+    gawk --posix, mawk, onetrue-awk and hawkr agree (pyawk v1.1 printed
     "6" and nothing)."""
     args = [StrNum("65", 65.0), StrNum(" 1e2 ", 100.0), "65", "65abc", UNINIT, UNINIT]
     assert format_printf("%c|%c|%c|%c|%c|%3c|%c", args) == "A|d|6|6|\0|  \0|"
@@ -89,7 +89,7 @@ def test_printf_c_of_a_numeric_string_or_unset_value_uses_the_number() -> None:
     ('{ split($0, a); "echo 68" | getline g; printf "[%c][%c][%c][%c]", a[2], v, g, $1 "" }', "x 66\n",
      "[B][C][D][x]"),
     # A field past NF is the empty string here, not the uninitialized value
-    # (see get_field): it prints nothing (onetrue-awk, hawk; gawk and mawk
+    # (see get_field): it prints nothing (onetrue-awk, hawkr; gawk and mawk
     # print a NUL byte).
     ('{ printf "[%c]", $9 }', "65\n", "[]"),
 ])

@@ -193,9 +193,10 @@ the pyawk tree.
   — a large-input check that runs a portable program over the complete
   works of Shakespeare. Output must match the committed expected text
   byte for byte.
-* **The sister interpreter:** [hawk](https://github.com/spacefilm900/hawk)
-  is the Rust port. It follows the same decisions. A checkout next to
-  this one (`../hawk`) is useful but not required for pyawk's own tests.
+* **The sister interpreter:** [hawkr](https://github.com/spacefilm900/hawkr)
+  is the Rust port (formerly called hawk). It follows the same decisions.
+  A checkout next to this one (`../hawkr`) is useful but not required for
+  pyawk's own tests.
 * **Reference awks** used for votes, imports and benchmarks. pyawk does
   not hard-code their locations. Put the programs on `PATH` under their
   usual names, or set the variables below:

@@ -159,7 +159,7 @@ CASES = [
     ),
     ('BEGIN { printf "%c%c%c\\n", 233, "\xc3\xa9x", 9786 }', b"", b"\xc3\xa9\xc3\xa9\xe2\x98\xba\n", b"\xe9\xc3:\n"),
     # %c of a numeric field or an unset variable uses the number (POSIX;
-    # gawk, onetrue-awk, hawk; mawk works on bytes in both modes).
+    # gawk, onetrue-awk, hawkr; mawk works on bytes in both modes).
     (
         '{ printf "[%c][%c][%3c][%c]\\n", $1, $2, $2, u }',
         b"233 321\n",
@@ -180,7 +180,7 @@ CASES = [
     # A string against a number constant converts the number with CONVFMT.
     ('BEGIN { CONVFMT = "\\200%.1f" } { print ($1 < 0.5), ($2 < 0.5) }', b"\xc3\xa9 \x7f\n", b"0 1\n", b"0 1\n"),
     # A subscript list joins with SUBSEP the way concatenation does, so the
-    # bytes of é make the character é (gawk, onetrue-awk, hawk).
+    # bytes of é make the character é (gawk, onetrue-awk, hawkr).
     (
         'BEGIN { SUBSEP = ""; a["\\303", "\\251"]; for (k in a) print (k == "\\303\\251"), length(k),'
         ' ("\\303\\251" in a), (("\\303", "\\251") in a);'
