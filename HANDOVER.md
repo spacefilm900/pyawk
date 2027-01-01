@@ -65,7 +65,7 @@ POSIX.1-2024 shortest matching.
 | `scripts/check.sh` | Same suites as thorough, with a pass/fail summary for every suite |
 | `scripts/run_golden.py` | Runs the golden and imported suites and prints per-category counts |
 | `scripts/regex_fuzz.py` | Compares pyawk with the recorded regex tables (`--check` needs no reference awk) |
-| `scripts/import_gawk.py`, `scripts/import_onetrue.py` | Re-import upstream tests (needs reference awks; preserves licence notices). Reimporting also deletes the `.status` files that record expected exit codes. Review `git status` afterwards and restore those files from Git before committing. |
+| `scripts/import_gawk.py`, `scripts/import_onetrue.py` | Re-import upstream tests (needs reference awks; preserves licence notices and the `.status` files that record expected exit codes) |
 | `scripts/regen_golden.py` | Regenerates golden `.out` files (needs reference awks; do not run casually) |
 | `ci/github-ci.yml` | Canonical GitHub Actions workflow (copied to `.github/workflows/ci.yml`) |
 | `DESIGN.md` | Architecture and every recorded semantic decision |
@@ -194,8 +194,8 @@ These come from the owner (Keith Haviland) and apply to every change:
   1997 notice; see [awk_tests/onetrue/NOTICE.md](awk_tests/onetrue/NOTICE.md).
 
 Those imported files are test data only and are not part of the
-interpreter. The import scripts keep the notices when they rebuild the
-folders (they already kept `KNOWN_FAILURES`).
+interpreter. The import scripts keep the notices, `KNOWN_FAILURES` and
+the `.status` files when they rebuild the folders.
 
 ## Related resources
 

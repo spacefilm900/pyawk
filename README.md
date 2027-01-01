@@ -222,8 +222,6 @@ regenerates it.
 scripts/run_golden.py onetrue --diff
 ```
 
-Reimporting also deletes the `.status` files that record expected exit codes. Review `git status` afterwards and restore those files from Git before committing.
-
 ### Imported gawk suite
 
 `awk_tests/gawk/` holds GNU awk 5.4.1's `BASIC_TESTS` plus its `NEED_POSIX`
@@ -247,8 +245,6 @@ as if it were POSIX. Cases fed on standard input have a
 .venv/bin/python scripts/import_gawk.py      # re-import (needs the three awks and gawk-5.4.1/test)
 scripts/run_golden.py gawk --diff
 ```
-
-Reimporting also deletes the `.status` files that record expected exit codes. Review `git status` afterwards and restore those files from Git before committing.
 
 ### Current test status
 
