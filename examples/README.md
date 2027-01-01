@@ -15,10 +15,9 @@ after you install as the main README describes:
 | `reverse.awk` | Prints the lines last to first, with the words on each line reversed too | `python3 -m pyawk -f examples/reverse.awk examples/reverse.in` |
 
 Each program is ordinary POSIX AWK, so a system awk should print the
-same output. The system `awk` on different machines is not always the
-same program, so this check is only a convenience:
+same output. Different machines use different programs for `awk`, so this comparison is only a convenience. Run it in Bash:
 
-```sh
+```bash
 for f in sum medals reverse; do
   diff <(python3 -m pyawk -f examples/$f.awk examples/$f.in) \
        <(awk -f examples/$f.awk examples/$f.in) && echo "$f: same"

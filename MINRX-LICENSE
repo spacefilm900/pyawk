@@ -1,6 +1,5 @@
 MinRX portions used by the shortest-match compiler and scanner.
-These portions are under the BSD 2-clause licence below. The rest of
-pyawk is MIT; see LICENSE.
+These portions are under the BSD 2-clause licence below. The rest of the pyawk interpreter is under the MIT licence; see LICENSE. Imported tests under `awk_tests/` have their own licences.
 
 Copyright (C) 2023, 2024, 2025, 2026 Michael J. Haertel.
 

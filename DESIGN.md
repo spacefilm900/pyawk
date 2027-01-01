@@ -14,8 +14,8 @@ A few terms used below:
   it can compare as either.
 * An *ERE* is a POSIX Extended Regular Expression, the regex dialect AWK
   uses.
-* An *NFA* is a nondeterministic automaton; a *DFA* is a deterministic
-  one. pyawk uses both to match regular expressions.
+* An NFA (nondeterministic finite automaton) and a DFA (deterministic finite automaton) are two ways of tracking which parts of a pattern the text could match. pyawk uses them to match patterns quickly.
+* The lexer splits the program into words and symbols, the parser arranges them into a tree (the abstract syntax tree, or AST), and the compiler turns that tree into Python functions.
 
 ## Pipeline
 
@@ -772,10 +772,10 @@ digit.
 
 **After ENVIRON, the I/O fixes and `nextfile`** (the main loop now checks
 for a `NEXTFILE` signal). Run on the same box,
-best of 5, alternating v1.0 and the branch (two runs of v1.0, three of the
-branch, best of each):
+best of 5, alternating v1.0 and the version after adding `nextfile` (two runs of v1.0, three of the
+version after adding `nextfile`, best of each):
 
-| workload | DESIGN baseline | v1.0 now | later tree | vs v1.0 now |
+| workload | DESIGN baseline | v1.0 now | after nextfile | vs v1.0 now |
 |---|---|---|---|---|
 | print1 | 0.353 | 0.365 | 0.364 | -0.3 % |
 | sum | 0.379 | 0.397 | 0.397 | 0.0 % |
@@ -789,7 +789,7 @@ branch, best of each):
 
 The box itself ran 2–5 % slower than when the baseline was recorded (the
 "v1.0 now" column: same code as the baseline); against v1.0 measured
-now, the branch is within noise (at most +2.6 %, within the 5 % budget).
+now, the version after adding `nextfile` is within noise (at most +2.6 %, within the 5 % budget).
 Against the recorded baseline it is at most +5.0 % (wordcount best
 run 1.550 is faster; regex 0.588 vs 0.560), all of it machine drift.
 

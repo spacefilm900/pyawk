@@ -15,7 +15,7 @@ files in the repository win.
 
 pyawk was developed by Keith Haviland (the owner) working with AI
 assistants: the code was written by Grok Bot and reviewed by CodeRabbit,
-with the decisions recorded in DESIGN.md.
+an automated code review service, with the decisions recorded in DESIGN.md.
 
 [hawkr](https://github.com/spacefilm900/hawkr) is now the main Haviland
 AWK project. It is written in Rust and is developed independently of
@@ -29,9 +29,7 @@ It has its own POSIX Extended Regular Expression (ERE) engine.
 Most patterns use leftmost-longest matching: the match starts as early
 as it can, then takes the longest text from that start. POSIX.1-2024
 shortest repetitions (`*?`, `+?`, `??`, `{m,n}?`) use leftmost-shortest
-matching instead. The engine uses an NFA (a nondeterministic automaton)
-plus a lazily built DFA (a deterministic automaton built as the text is
-scanned). Programs are parsed into an abstract syntax tree and compiled
+matching instead. An NFA (nondeterministic finite automaton) and a DFA (deterministic finite automaton) are two ways of tracking which parts of a pattern the text could match. pyawk uses them to match patterns quickly. Programs are parsed into an abstract syntax tree, a tree representing the structure of the program, and compiled
 to Python closures before they run. A closure is a small Python function
 that already holds the values that step needs.
 
@@ -65,7 +63,7 @@ POSIX.1-2024 shortest matching.
 | `scripts/check.sh` | Same suites as thorough, with a pass/fail summary for every suite |
 | `scripts/run_golden.py` | Runs the golden and imported suites and prints per-category counts |
 | `scripts/regex_fuzz.py` | Compares pyawk with the recorded regex tables (`--check` needs no reference awk) |
-| `scripts/import_gawk.py`, `scripts/import_onetrue.py` | Re-import upstream tests (needs reference awks; preserves licence notices) |
+| `scripts/import_gawk.py`, `scripts/import_onetrue.py` | Re-import upstream tests (needs reference awks; preserves licence notices). Reimporting also deletes the `.status` files that record expected exit codes. Review `git status` afterwards and restore those files from Git before committing. |
 | `scripts/regen_golden.py` | Regenerates golden `.out` files (needs reference awks; do not run casually) |
 | `ci/github-ci.yml` | Canonical GitHub Actions workflow (copied to `.github/workflows/ci.yml`) |
 | `DESIGN.md` | Architecture and every recorded semantic decision |
@@ -100,8 +98,7 @@ scripts/regex_fuzz.py --check      # C-locale regex table
 scripts/regex_fuzz.py --utf8 --check
 ```
 
-`make check` / `scripts/check.sh` must not be given flags that rewrite
-test data (`--write-known-failures`, `regen_golden.py`, and the like).
+`make check` and `scripts/check.sh` never rewrite test data.
 
 The slow tools that talk to reference awks (`regen_golden.py` without
 `--check`, `regex_fuzz.py` without `--check`, the import scripts,
@@ -122,7 +119,7 @@ regex differential (C)       PASS  13503 lines agree, 0 mismatch (570 patterns, 
 regex differential (UTF-8)   PASS  2152 lines agree, 0 mismatch (88 patterns, 84 split/untested)
 ```
 
-If gawk or onetrue-awk is missing, pytest skips the smoke tests that need
+If mawk, gawk or onetrue-awk is missing, pytest skips the smoke tests that need
 that awk. The skip count is then higher, and the pass count is lower.
 
 All `KNOWN_FAILURES` lists are empty. The pytest floor in
@@ -134,21 +131,14 @@ tests. If a count drops, that is a regression.
 
 ## Release and git workflow
 
-* **`master` is the published default branch.** On 10 November 2026 it was
-  fast-forwarded to `enhancements` (no history rewritten), so it held
-  v1.2.0 and the later fixes of that day. Later work, including
-  POSIX.1-2024 shortest matching, is also on both branches. As of
-  1 January 2027, `master` and `enhancements` point at the same commit.
-  Releases are marked by the tags `v1.0`, `v1.1` and `v1.2`. Move
-  `master` only with the owner's approval, and only as a fast-forward
-  from `enhancements`.
-* **Do ordinary development on `enhancements`**, or on a branch made from
-  it, unless the owner asks for a change on `master`.
-* **Review history.** Pull requests #1 and #2 were opened so that
-  CodeRabbit could comment on the work. They were closed without being
-  merged, and they are kept for the record. The scaffolding branches they
-  used are kept as the tags `archive/full-review-code` and
-  `archive/review-base-code`; never merge those tags.
+* **`master` is the published branch.** On 10 November 2026 it was
+  fast-forwarded to `enhancements` (no history rewritten), so it holds
+  v1.2.0 and the later fixes. Releases are marked by the tags `v1.0`,
+  `v1.1` and `v1.2`. Move `master` only with the owner's approval, and
+  only as a fast-forward from `enhancements`.
+* **Do all work on `enhancements`**, or on a branch made from it. That
+  is the development branch.
+* **Review history.** The archived tags `archive/full-review-code` and `archive/review-base-code` preserve earlier review work; never merge those tags.
 * **Tags and GitHub releases only with the owner's approval.** A tag is
   a named label for one commit, used to mark a release. Do not create
   one yourself.
@@ -212,7 +202,7 @@ the pyawk tree.
 
 * **[spacefilm900/awk-posix-challenge](https://github.com/spacefilm900/awk-posix-challenge)**
   — an independent POSIX AWK challenge (v0.6 is the final tagged
-  corpus). Run it with `python3 tools/runner.py --cmd '.venv/bin/python -m pyawk'`.
+  corpus). From the challenge repository, with pyawk checked out next to it, run `python3 tools/runner.py --cmd '../pyawk/.venv/bin/pyawk'`.
   Observational cases (including those that cite Austin Group
   interpretation #1198) are not POSIX failures. Do not edit the case
   files. The runner may need `PYTHONPATH` if you invoke pyawk as a
