@@ -288,8 +288,8 @@ Regexes follow POSIX Extended Regular Expressions (ERE). For `match()`,
 `sub`/`gsub`, `split`, regex FS and regex RS, pyawk uses leftmost-longest
 matching, except that POSIX.1-2024 shortest repetitions (`*?`, `+?`,
 `??`, `{m,n}?`) take the leftmost-shortest match. Bracket expressions,
-including equivalence classes `[= =]` and collating symbols `[. .]`
-(which match only the character itself),
+including equivalence classes such as `[[=a=]]` and collating symbols
+such as `[[.a.]]` (which match only the character itself),
 work in the C locale and in UTF-8 locales, where they see characters and
 the classes cover Unicode. The `awk_tests/regex_differential.json` record
 holds the majority answer of mawk, onetrue-awk and gawk --posix, run with
