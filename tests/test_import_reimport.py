@@ -221,7 +221,10 @@ def test_reimport_keeps_other_relative_reference_paths(
     # Record a relative onetrue path from the directory pytest started in.
     original = Path.cwd()
     real_onetrue = Path(references.program("onetrue"))
-    monkeypatch.setenv("PYAWK_REF_ONETRUE", os.path.relpath(real_onetrue, original))
+    # Start the value with "./" so it is always read as a path.  A bare
+    # name such as "a.out" would instead be looked up on PATH.
+    relative = os.path.join(os.curdir, os.path.relpath(real_onetrue, original))
+    monkeypatch.setenv("PYAWK_REF_ONETRUE", relative)
     references.program("onetrue")
 
     work = tmp_path / "cwd"
