@@ -82,9 +82,11 @@ def test_reimport_keeps_existing_status_files(
     assert before, f"no .status files in awk_tests/{dest_name}/ to preserve"
 
     importer = scratch / "scripts" / f"{script}.py"
+    # Keep the pytest working directory so a relative PYAWK_REF_* value
+    # resolves the same way as the prerequisite check.  The importer
+    # writes beside its own script path, which is inside the scratch copy.
     proc = subprocess.run(
         [sys.executable, str(importer)],
-        cwd=scratch,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -152,9 +154,10 @@ def test_reimport_accepts_a_relative_reference_path(
     assert before, f"no .status files in awk_tests/{dest_name}/ to preserve"
 
     importer = scratch / "scripts" / f"{script}.py"
+    # Same working directory as the check above, so ./gawk still names
+    # the symlink created in ``work``.
     proc = subprocess.run(
         [sys.executable, str(importer)],
-        cwd=scratch,
         capture_output=True,
         text=True,
         encoding="utf-8",
