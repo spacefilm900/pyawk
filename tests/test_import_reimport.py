@@ -174,3 +174,63 @@ def test_reimport_accepts_a_relative_reference_path(
     assert missing == [], f"{script} deleted .status files: {missing}"
     assert changed == [], f"{script} changed .status files: {changed}"
     assert _real_awk_tests_fingerprint() == before_real, "reimport rewrote the real awk_tests/ tree"
+
+
+@pytest.mark.parametrize("script, dest_name, testdir_name", IMPORTERS)
+def test_reimport_keeps_other_relative_reference_paths(
+    script: str,
+    dest_name: str,
+    testdir_name: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A relative path already in another PYAWK_REF_* variable must still
+    work after this test changes directory to exercise ``./gawk``.
+
+    The documented relative forms are valid.  If the test rewrites the
+    working directory without first pinning those other path-form values
+    to absolute paths, the importer looks for them under the new
+    directory and exits 2.
+    """
+    _require_import_sources(testdir_name)
+
+    # Record a relative onetrue path from the directory pytest started in.
+    original = Path.cwd()
+    real_onetrue = Path(references.program("onetrue"))
+    monkeypatch.setenv("PYAWK_REF_ONETRUE", os.path.relpath(real_onetrue, original))
+    references.program("onetrue")
+
+    work = tmp_path / "cwd"
+    work.mkdir()
+    real_gawk = Path(references.program("gawk"))
+    (work / "gawk").symlink_to(real_gawk)
+    monkeypatch.chdir(work)
+    monkeypatch.setenv("PYAWK_REF_GAWK", "./gawk")
+    references.program("gawk")
+
+    before_real = _real_awk_tests_fingerprint()
+    scratch = tmp_path / "repo"
+    _copy_repo(scratch)
+    dest = scratch / "awk_tests" / dest_name
+    before = _status_bytes(dest)
+    assert before, f"no .status files in awk_tests/{dest_name}/ to preserve"
+
+    importer = scratch / "scripts" / f"{script}.py"
+    proc = subprocess.run(
+        [sys.executable, str(importer)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=600,
+        env=os.environ.copy(),
+    )
+    assert proc.returncode == 0, (
+        f"{script} failed with status {proc.returncode}:\n{proc.stdout}\n{proc.stderr}"
+    )
+
+    after = _status_bytes(dest)
+    missing = sorted(name for name in before if name not in after)
+    changed = sorted(name for name in before if name in after and after[name] != before[name])
+    assert missing == [], f"{script} deleted .status files: {missing}"
+    assert changed == [], f"{script} changed .status files: {changed}"
+    assert _real_awk_tests_fingerprint() == before_real, "reimport rewrote the real awk_tests/ tree"
