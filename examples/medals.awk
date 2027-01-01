@@ -12,7 +12,7 @@
 # Note it is a case-sensitive *substring* test: "GOLDEN" and "SILVERWARE"
 # match, "gold" does not, and "GOLDSILVER" is only a WINNER (else-if).
 #
-# Run:  python -m pyawk -f examples/medals.awk examples/medals.in
+# Run:  python3 -m pyawk -f examples/medals.awk examples/medals.in
 {
     for (i = 1; i <= NF; i++) {
         if (index($i, "GOLD"))

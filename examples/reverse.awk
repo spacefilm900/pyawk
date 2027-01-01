@@ -15,7 +15,7 @@
 #   "1 The morning began quietly"  ->  "quietly began morning The 1"
 # A blank input line has no words, so it prints as a blank line.
 #
-# Run:  python -m pyawk -f examples/reverse.awk examples/reverse.in
+# Run:  python3 -m pyawk -f examples/reverse.awk examples/reverse.in
 { line[NR] = $0 }
 
 END {
