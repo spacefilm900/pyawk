@@ -37,8 +37,9 @@ with four tab-separated columns:
     refs     how the three reference awks (onetrue, mawk, gawk --posix)
              compared on this program
 
-Re-running the script regenerates everything except KNOWN_FAILURES and
-NOTICE.md, so the files in awk_tests/onetrue/ should never be edited by
+Re-running the script regenerates everything except KNOWN_FAILURES,
+NOTICE.md and the ``*.status`` files (expected exit codes for our
+harness), so the files in awk_tests/onetrue/ should never be edited by
 hand aside from those.
 """
 
@@ -211,13 +212,19 @@ def main() -> int:
         return 2
 
     # Keep our own files across the rebuild. Imported cases are regenerated;
-    # KNOWN_FAILURES and the licence notices are not upstream test data.
-    keep_names = ('KNOWN_FAILURES', 'NOTICE.md')
+    # KNOWN_FAILURES, the licence notice and the harness .status files are
+    # not produced by this script, so they must survive the wipe.
+    keep_names = ("KNOWN_FAILURES", "NOTICE.md")
     kept = {}
     for name in keep_names:
         path = DEST / name
         if path.exists():
             kept[name] = path.read_bytes()
+    # NAME.status holds the expected exit code for that case.  Collect every
+    # one that already exists; do not rewrite the bytes.
+    if DEST.exists():
+        for path in sorted(DEST.glob("*.status")):
+            kept[path.name] = path.read_bytes()
     if DEST.exists():
         shutil.rmtree(DEST)
     DEST.mkdir(parents=True)
