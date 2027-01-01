@@ -100,3 +100,74 @@ def test_reimport_keeps_existing_status_files(
     changed = sorted(name for name in before if name in after and after[name] != before[name])
     assert missing == [], f"{script} deleted .status files: {missing}"
     assert changed == [], f"{script} changed .status files: {changed}"
+
+
+def _real_awk_tests_fingerprint() -> dict[str, bytes]:
+    """Raw bytes of every file under the real awk_tests/ tree.
+
+    Used to confirm a reimport of the scratch copy did not rewrite the
+    repository's own test data.
+    """
+    root = REPO / "awk_tests"
+    files = {}
+    for path in sorted(root.rglob("*")):
+        if path.is_file():
+            files[str(path.relative_to(root))] = path.read_bytes()
+    return files
+
+
+@pytest.mark.parametrize("script, dest_name, testdir_name", IMPORTERS)
+def test_reimport_accepts_a_relative_reference_path(
+    script: str,
+    dest_name: str,
+    testdir_name: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A relative PYAWK_REF_* value such as ``./gawk`` is valid (README).
+
+    The prerequisite check resolves that path from the pytest working
+    directory.  The importer subprocess must resolve it from the same
+    directory; otherwise the check passes and the importer then exits 2.
+    """
+    _require_import_sources(testdir_name)
+
+    # Build a working directory that holds a relative name for gawk, the
+    # same shape as PYAWK_REF_GAWK=./a.out in the README.
+    work = tmp_path / "cwd"
+    work.mkdir()
+    real_gawk = Path(references.program("gawk"))
+    (work / "gawk").symlink_to(real_gawk)
+    monkeypatch.chdir(work)
+    monkeypatch.setenv("PYAWK_REF_GAWK", "./gawk")
+    # The check must succeed with the relative value, or this case would
+    # skip instead of showing the importer failure.
+    references.program("gawk")
+
+    before_real = _real_awk_tests_fingerprint()
+    scratch = tmp_path / "repo"
+    _copy_repo(scratch)
+    dest = scratch / "awk_tests" / dest_name
+    before = _status_bytes(dest)
+    assert before, f"no .status files in awk_tests/{dest_name}/ to preserve"
+
+    importer = scratch / "scripts" / f"{script}.py"
+    proc = subprocess.run(
+        [sys.executable, str(importer)],
+        cwd=scratch,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=600,
+        env=os.environ.copy(),
+    )
+    assert proc.returncode == 0, (
+        f"{script} failed with status {proc.returncode}:\n{proc.stdout}\n{proc.stderr}"
+    )
+
+    after = _status_bytes(dest)
+    missing = sorted(name for name in before if name not in after)
+    changed = sorted(name for name in before if name in after and after[name] != before[name])
+    assert missing == [], f"{script} deleted .status files: {missing}"
+    assert changed == [], f"{script} changed .status files: {changed}"
+    assert _real_awk_tests_fingerprint() == before_real, "reimport rewrote the real awk_tests/ tree"
