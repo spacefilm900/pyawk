@@ -61,4 +61,5 @@ and **not** part of the onetrue distribution:
 - this `NOTICE.md`
 
 Re-running `scripts/import_onetrue.py` rebuilds this directory from
-the upstream tests. It keeps `KNOWN_FAILURES` and this notice. Reimporting also deletes the `.status` files that record expected exit codes. Review `git status` afterwards and restore those files from Git before committing.
+the upstream tests. It keeps `KNOWN_FAILURES`, this notice and the
+`*.status` files.

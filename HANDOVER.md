@@ -45,9 +45,7 @@ the last deferred feature). Gawk-only extensions such as `gensub()`,
 scope unless the owner asks for them as opt-in additions. `func` as a
 synonym for `function` is rejected on purpose.
 
-The package version is 1.2.0. The latest release tag is `v1.2`. The
-current tree also includes later work that is not in that tag, including
-POSIX.1-2024 shortest matching.
+The package version is 1.3.0. The latest release tag is `v1.3`.
 
 ## Repository map
 
@@ -65,7 +63,7 @@ POSIX.1-2024 shortest matching.
 | `scripts/check.sh` | Same suites as thorough, with a pass/fail summary for every suite |
 | `scripts/run_golden.py` | Runs the golden and imported suites and prints per-category counts |
 | `scripts/regex_fuzz.py` | Compares pyawk with the recorded regex tables (`--check` needs no reference awk) |
-| `scripts/import_gawk.py`, `scripts/import_onetrue.py` | Re-import upstream tests (needs reference awks; preserves licence notices). Reimporting also deletes the `.status` files that record expected exit codes. Review `git status` afterwards and restore those files from Git before committing. |
+| `scripts/import_gawk.py`, `scripts/import_onetrue.py` | Re-import upstream tests (needs reference awks; preserves licence notices and the `.status` files that record expected exit codes) |
 | `scripts/regen_golden.py` | Regenerates golden `.out` files (needs reference awks; do not run casually) |
 | `ci/github-ci.yml` | Canonical GitHub Actions workflow (copied to `.github/workflows/ci.yml`) |
 | `DESIGN.md` | Architecture and every recorded semantic decision |
@@ -136,7 +134,7 @@ tests. If a count drops, that is a regression.
 * **`master` is the published branch.** On 10 November 2026 it was
   fast-forwarded to `enhancements` (no history rewritten), so it holds
   v1.2.0 and the later fixes. Releases are marked by the tags `v1.0`,
-  `v1.1` and `v1.2`. Move `master` only with the owner's approval, and
+  `v1.1`, `v1.2` and `v1.3`. Move `master` only with the owner's approval, and
   only as a fast-forward from `enhancements`.
 * **Do all work on `enhancements`**, or on a branch made from it. That
   is the development branch.
@@ -194,8 +192,8 @@ These come from the owner (Keith Haviland) and apply to every change:
   1997 notice; see [awk_tests/onetrue/NOTICE.md](awk_tests/onetrue/NOTICE.md).
 
 Those imported files are test data only and are not part of the
-interpreter. The import scripts keep the notices when they rebuild the
-folders (they already kept `KNOWN_FAILURES`).
+interpreter. The import scripts keep the notices, `KNOWN_FAILURES` and
+the `.status` files when they rebuild the folders.
 
 ## Related resources
 

@@ -37,8 +37,9 @@ with four tab-separated columns:
     refs     how the three reference awks (onetrue, mawk, gawk --posix)
              compared on this program
 
-Re-running the script regenerates everything except KNOWN_FAILURES and
-NOTICE.md, so the files in awk_tests/onetrue/ should never be edited by
+Re-running the script regenerates everything except KNOWN_FAILURES,
+NOTICE.md and the ``*.status`` files (expected exit codes for our
+harness), so the files in awk_tests/onetrue/ should never be edited by
 hand aside from those.
 """
 
@@ -60,7 +61,7 @@ DEST = REPO / "awk_tests" / "onetrue"
 # Make the pyawk package importable without installing it, so we can ask
 # its parser which programs use features that are not implemented yet.
 sys.path.insert(0, str(REPO))
-from pyawk.errors import AwkSyntaxError, AwkUnsupportedError  # noqa: E402
+from pyawk.errors import AwkSyntaxError  # noqa: E402
 from pyawk.parser import parse  # noqa: E402
 
 sys.path.insert(0, str(REPO / "awk_tests"))
@@ -114,18 +115,11 @@ def static_skip_reason(source: str) -> str | None:
 
     Order matters only for which reason is reported when several apply.
     """
-    # 1. Ask pyawk's own parser: it raises AwkUnsupportedError for the
-    #    features still deferred (none at present; nextfile was the last).
-    #    Any other syntax error is *not* a skip: if the references accept the
-    #    program, pyawk failing to parse it is a bug we want to see.
+    # 1. Ask pyawk's own parser.  A syntax error is *not* a skip: if the
+    #    references accept the program, pyawk failing to parse it is a bug
+    #    we want to see.
     try:
         parse(source)
-    except AwkUnsupportedError as e:
-        # str(e) looks like "syntax error at source line 1: FEATURE
-        # is not supported yet (...)"; keep just the feature name so the
-        # reasons group nicely in the report.
-        m = re.search(r": (.+?) is not supported yet", str(e))
-        return f"deferred: {m.group(1) if m else e}"
     except AwkSyntaxError:
         pass
     # 2. Features the task lists as out of scope even though pyawk accepts them.
@@ -211,13 +205,19 @@ def main() -> int:
         return 2
 
     # Keep our own files across the rebuild. Imported cases are regenerated;
-    # KNOWN_FAILURES and the licence notices are not upstream test data.
-    keep_names = ('KNOWN_FAILURES', 'NOTICE.md')
+    # KNOWN_FAILURES, the licence notice and the harness .status files are
+    # not produced by this script, so they must survive the wipe.
+    keep_names = ("KNOWN_FAILURES", "NOTICE.md")
     kept = {}
     for name in keep_names:
         path = DEST / name
         if path.exists():
             kept[name] = path.read_bytes()
+    # NAME.status holds the expected exit code for that case.  Collect every
+    # one that already exists; do not rewrite the bytes.
+    if DEST.exists():
+        for path in sorted(DEST.glob("*.status")):
+            kept[path.name] = path.read_bytes()
     if DEST.exists():
         shutil.rmtree(DEST)
     DEST.mkdir(parents=True)

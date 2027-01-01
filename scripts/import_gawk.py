@@ -67,8 +67,9 @@ Output files (layout as in awk_tests/harness.py):
     NAME.out        expected stdout
     MANIFEST.tsv    name, status, reason, refs (as for the onetrue suite)
 
-Re-running the script regenerates everything except KNOWN_FAILURES and the
-licence notices (NOTICE.md, LICENSE-GPL-3.0.txt), so the files in
+Re-running the script regenerates everything except KNOWN_FAILURES, the
+licence notices (NOTICE.md, LICENSE-GPL-3.0.txt) and the ``*.status``
+files (expected exit codes for our harness), so the files in
 awk_tests/gawk/ should never be edited by hand aside from those.
 """
 
@@ -92,7 +93,7 @@ DEST = REPO / "awk_tests" / "gawk"
 # Make the pyawk package importable without installing it, so we can ask
 # its parser which programs use features that are not implemented yet.
 sys.path.insert(0, str(REPO))
-from pyawk.errors import AwkSyntaxError, AwkUnsupportedError  # noqa: E402
+from pyawk.errors import AwkSyntaxError  # noqa: E402
 from pyawk.parser import parse  # noqa: E402
 
 sys.path.insert(0, str(REPO / "awk_tests"))
@@ -266,14 +267,11 @@ SKIP_PATTERNS: list[tuple[str, str]] = [
 
 def static_skip_reason(source: str) -> str | None:
     """A reason to skip this program based on its text alone, or None."""
-    # Ask pyawk's own parser about deferred features (none at present).
-    # Other syntax errors are not skips: if the references accept the
-    # program, pyawk rejecting it is a bug we want to see.
+    # Ask pyawk's own parser.  Syntax errors are not skips: if the
+    # references accept the program, pyawk rejecting it is a bug we want
+    # to see.
     try:
         parse(source)
-    except AwkUnsupportedError as e:
-        m = re.search(r": (.+?) is not supported yet", str(e))
-        return f"deferred: {m.group(1) if m else e}"
     except (AwkSyntaxError, RecursionError):
         pass
     # Comments could mention a feature without using it, so drop them first
@@ -432,13 +430,19 @@ def main() -> int:
         return any(name in lists.get(n, []) for n in list_names)
 
     # Keep our own files across the rebuild. Imported cases are regenerated;
-    # KNOWN_FAILURES and the licence notices are not upstream test data.
-    keep_names = ('KNOWN_FAILURES', 'NOTICE.md', 'LICENSE-GPL-3.0.txt')
+    # KNOWN_FAILURES, the licence notices and the harness .status files are
+    # not produced by this script, so they must survive the wipe.
+    keep_names = ("KNOWN_FAILURES", "NOTICE.md", "LICENSE-GPL-3.0.txt")
     kept = {}
     for name in keep_names:
         path = DEST / name
         if path.exists():
             kept[name] = path.read_bytes()
+    # NAME.status holds the expected exit code for that case.  Collect every
+    # one that already exists; do not rewrite the bytes.
+    if DEST.exists():
+        for path in sorted(DEST.glob("*.status")):
+            kept[path.name] = path.read_bytes()
     if DEST.exists():
         shutil.rmtree(DEST)
     DEST.mkdir(parents=True)

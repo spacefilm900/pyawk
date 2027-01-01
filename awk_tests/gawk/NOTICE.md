@@ -36,5 +36,5 @@ Produced by our importer (`scripts/import_gawk.py`) and harness, and
 - this `NOTICE.md` and `LICENSE-GPL-3.0.txt`
 
 Re-running `scripts/import_gawk.py` rebuilds this directory from
-the upstream tests. It keeps `KNOWN_FAILURES`, this notice and
-`LICENSE-GPL-3.0.txt`. Reimporting also deletes the `.status` files that record expected exit codes. Review `git status` afterwards and restore those files from Git before committing.
+the upstream tests. It keeps `KNOWN_FAILURES`, this notice,
+`LICENSE-GPL-3.0.txt` and the `*.status` files.
