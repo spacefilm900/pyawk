@@ -65,6 +65,27 @@ def _status_bytes(directory: Path) -> dict[str, bytes]:
     return {path.name: path.read_bytes() for path in sorted(directory.glob("*.status"))}
 
 
+def _pin_path_form_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Turn path-form PYAWK_REF_* values into absolute paths.
+
+    A later change of working directory would otherwise make a relative
+    value such as ``./a.out`` resolve from the new directory.  A bare
+    command name is left unchanged so PATH lookup still works.
+    """
+    for var in (
+        "PYAWK_REF_MAWK",
+        "PYAWK_REF_ONETRUE",
+        "PYAWK_REF_GAWK",
+        "PYAWK_REF_ONETRUE_TESTDIR",
+        "PYAWK_REF_GAWK_TESTDIR",
+    ):
+        value = os.environ.get(var, "")
+        # ``os.sep in value`` is true for ``./a.out`` and ``tools/gawk``,
+        # and false for a bare name such as ``gawk``.
+        if value and os.sep in value:
+            monkeypatch.setenv(var, os.path.abspath(value))
+
+
 @pytest.mark.parametrize("script, dest_name, testdir_name", IMPORTERS)
 def test_reimport_keeps_existing_status_files(
     script: str, dest_name: str, testdir_name: str, tmp_path: Path
@@ -140,6 +161,9 @@ def test_reimport_accepts_a_relative_reference_path(
     work.mkdir()
     real_gawk = Path(references.program("gawk"))
     (work / "gawk").symlink_to(real_gawk)
+    # Pin any other relative overrides before the directory changes, then
+    # set the relative gawk path that this case is meant to exercise.
+    _pin_path_form_overrides(monkeypatch)
     monkeypatch.chdir(work)
     monkeypatch.setenv("PYAWK_REF_GAWK", "./gawk")
     # The check must succeed with the relative value, or this case would
@@ -204,6 +228,7 @@ def test_reimport_keeps_other_relative_reference_paths(
     work.mkdir()
     real_gawk = Path(references.program("gawk"))
     (work / "gawk").symlink_to(real_gawk)
+    _pin_path_form_overrides(monkeypatch)
     monkeypatch.chdir(work)
     monkeypatch.setenv("PYAWK_REF_GAWK", "./gawk")
     references.program("gawk")
