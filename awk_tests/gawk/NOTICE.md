@@ -28,7 +28,7 @@ Produced by our importer (`scripts/import_gawk.py`) and harness, and
 **not** part of the gawk distribution:
 
 - `*.operands`, `*.args` — how our harness invokes each case
-- `*.out` — expected output, taken from gawk's `.ok` file when at least two reference interpreters agree with it; otherwise taken from the output shared by at least two reference interpreters (or empty for skipped cases)
+- `*.out` — expected output, taken from gawk's `.ok` file when at least two reference interpreters agree with it; otherwise taken from the output shared by at least two reference interpreters (or empty for skipped cases). Two cases are exceptions: `close_status` uses gawk's `.ok` when only mawk agrees, and `regrange` uses it when only `gawk --posix` agrees; the manifest's `refs` column records why.
 - `*.status` — expected process exit status for our harness
 - `MANIFEST.tsv` — per-case run/skip classification
 - `KNOWN_FAILURES` — local failure list maintained by
