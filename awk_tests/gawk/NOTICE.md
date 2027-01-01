@@ -36,5 +36,5 @@ Produced by our importer (`scripts/import_gawk.py`) and harness, and
 - this `NOTICE.md` and `LICENSE-GPL-3.0.txt`
 
 Re-running `scripts/import_gawk.py` rebuilds this directory from
-scratch (it keeps only `KNOWN_FAILURES`). Restore this notice and
-`LICENSE-GPL-3.0.txt` afterwards if you re-import.
+the upstream tests. It keeps `KNOWN_FAILURES`, this notice and
+`LICENSE-GPL-3.0.txt`.

@@ -1,4 +1,6 @@
 MinRX portions used by the shortest-match compiler and scanner.
+These portions are under the BSD 2-clause licence below. The rest of
+pyawk is MIT; see LICENSE.
 
 Copyright (C) 2023, 2024, 2025, 2026 Michael J. Haertel.
 
