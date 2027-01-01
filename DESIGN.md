@@ -1,5 +1,22 @@
 # pyawk design notes
 
+These notes are for someone maintaining pyawk. They record how the
+interpreter is built and every semantic choice that POSIX leaves open.
+If you only want to run an AWK program, start with [README.md](README.md).
+[hawkr](https://github.com/spacefilm900/hawkr) is now the main Haviland
+AWK project; pyawk is the Python original that hawkr was ported from.
+
+A few terms used below:
+
+* A *closure* is a small Python function that already holds the values
+  that one step of the AWK program needs.
+* A *strnum* is a value that arrived as text but looks like a number, so
+  it can compare as either.
+* An *ERE* is a POSIX Extended Regular Expression, the regex dialect AWK
+  uses.
+* An NFA (nondeterministic finite automaton) and a DFA (deterministic finite automaton) are two ways of tracking which parts of a pattern the text could match. pyawk uses them to match patterns quickly.
+* The lexer splits the program into words and symbols, the parser arranges them into a tree (the abstract syntax tree, or AST), and the compiler turns that tree into Python functions.
+
 ## Pipeline
 
 ```
@@ -18,7 +35,7 @@ program runs; the runtime then only calls those functions.
 | `lexer.py` | tokens, regex-vs-division, newline rules, string escapes |
 | `ast.py` | slotted dataclasses for expressions, statements, rules |
 | `parser.py` | recursive-descent parser, one method per precedence level |
-| `regex.py` | POSIX ERE parser; Python `re` for yes/no tests, a leftmost-longest NFA/lazy-DFA engine for match spans; cached compilation |
+| `regex.py` | POSIX ERE parser; Python `re` for yes/no tests; an NFA/lazy-DFA engine for match spans (leftmost-longest, or a shortest repetition for POSIX.1-2024 `*?` and friends); cached compilation |
 | `compiler.py` | `Compiler`: AST → closures (expressions, conditions, statements, function calls, lvalue references) |
 | `runtime.py` | `Interpreter` (main loop, records and fields, variables), record reader, I/O manager |
 | `builtins.py` | built-in functions (each compiles its own call), `printf` formatting, `sub/gsub` engine |
@@ -478,7 +495,7 @@ The reference awks use automata and answer at once. pyawk now does too:
   in progress still holds its current state and the idle state, and the
   old tables would otherwise link them to every state built later, so
   nothing would be freed during one long scan (20 000 live states with a
-  limit of 64 before the fix; CodeRabbit, PR #1). The initial states are
+  limit of 64 before the fix). The initial states are
   kept, with empty tables.
 * Size limits (a regex may come from the input, and the NFA writes out
   every copy an interval asks for). Repetition counts above
@@ -491,7 +508,7 @@ The reference awks use automata and answer at once. pyawk now does too:
   Only nested intervals reach it: `((a{0,200}){0,200}){0,200}` (8 million
   states) took 1 GB and 3 s, and with 1000s it exhausted memory. That is a
   deliberate difference: gawk and mawk accept such patterns, given the
-  memory (CodeRabbit, PR #1).
+  memory.
 * The cache of compiled regexes is limited by size as well as count.
   Each pattern passes the limit above on its own, but a dynamic regex
   from the input can be a different big pattern on every line:
@@ -503,7 +520,8 @@ The reference awks use automata and answer at once. pyawk now does too:
   under 200 MB. The cache still holds up to 512 small patterns. It drops
   the oldest entry first, not the least recently used one, so that a
   lookup costs no more than before (each place in the program also keeps
-  its own last pattern). Raised by CodeRabbit's security review, PR #1.
+  its own last pattern). This limit was added after a security review of
+  the regex cache.
 
 After the change every one of those cases (`~`, `match`, `sub`, `gsub`,
 `split` and FS) takes at most a few milliseconds on 30 characters and stays
@@ -522,9 +540,12 @@ references run with LC_ALL=C):
   * `{n` with no closing `}`, and `{3,2}`, are errors.
 * Repeat operators:
   * An operator applies to everything before it: `a{2}+` is `(a{2})+`
-    (mawk and gawk; onetrue-awk reads it as `a{2,}`), and `a+?` is `(a+)?`
-    (mawk and onetrue-awk; but see the POSIX 2024 note under "Regex
-    decisions").
+    (mawk and gawk; onetrue-awk reads it as `a{2,}`). The shortest-match
+    operators make that repetition as short as possible, while the match
+    still starts as early as possible and the rest of the pattern is
+    matched as usual. It does not always give the shortest whole match.
+    See "Regex decisions". Older stacked forms such as `a+??` keep the
+    older reading `((a+)?)?`.
   * An operator with nothing to repeat is an error (`*a`, `(+a)`, `a|?b`),
     except straight after `^`: `^+` is `^`, and `^*`/`^?` match the empty
     string.
@@ -589,10 +610,13 @@ in `tests/test_regex_engine.py` (references run with LC_ALL=C):
 | `a{2}+`, `a{2}*` | undefined | `a{2,}` | `(a{2})+` | `(a{2})+` | `(a{2})+` (majority) |
 | `a*+`, `a**`, `a?*` | undefined | `a*` | `a*` | `a*` | `a*` (all agree) |
 | `^` after other items (`b*^a`, `(a\|^b)c`, five random patterns) | an anchor anywhere (9.4.9: clear) | error | anchor | anchor, wrong lengths on the random five | anchor (POSIX) |
-| `a+?`, `a*?` (POSIX 2024 minimal repetition) | **clear**: `?` after a repeat makes it leftmost-*shortest* | `(a+)?` | shortest (`match("aaaaa", /a+?/)` gives 1,1) | `(a+)?` | shortest, following POSIX and gawk 5.4.1 |
+| `a+?`, `a*?` (POSIX 2024 minimal repetition) | **clear**: `?` after a repeat makes that repetition as short as possible | `(a+)?` | shortest (`match("aaaaa", /a+?/)` gives 1,1) | `(a+)?` | the repetition is as short as possible, following POSIX and gawk 5.4.1; the whole match is not always the shortest possible |
 
 *Shortest matching follows POSIX.1-2024* (decision of 30 December 2026).
-`*?`, `+?`, `??` and `{m,n}?` are shortest repetitions. gawk 5.4.1
+`*?`, `+?`, `??` and `{m,n}?` are shortest repetitions. The shortest-match
+operators make that repetition as short as possible, while the match still
+starts as early as possible and the rest of the pattern is matched as
+usual. It does not always give the shortest whole match. gawk 5.4.1
 implements them both with and without `--posix`. Mixed patterns and
 alternatives follow gawk 5.4.1. Two repeat operators in a row stay
 undefined and keep the older reading, so `a+??` is still `((a+)?)?`.
@@ -703,7 +727,7 @@ speedup column against a saved run.
 
 **Before and after** (2026-11-01; seconds, best of 3, 200 000 lines;
 8-core box, Python 3.13.5; mawk 1.3.4, gawk 5.4.1 `--posix`, onetrue-awk).
-"Before" is commit 32d9e5e (the tree-walker), "after" is the current code.
+"Before" is the first tree-walking version. "After" is the compiled version.
 
 | workload | pyawk before | pyawk after | speedup | mawk | gawk | onetrue | after ÷ mawk | before ÷ mawk |
 |---|---|---|---|---|---|---|---|---|
@@ -751,12 +775,12 @@ Numbers now use ASCII digits only (`"٣"` is no longer the number 3), as
 in all three reference awks; Python's `float()` had accepted any Unicode
 digit.
 
-**After the enhancements branch** (ENVIRON tests, I/O fixes, `nextfile`;
-the main loop now checks for a `NEXTFILE` signal). Run on the same box,
-best of 5, alternating v1.0 and the branch (two runs of v1.0, three of the
-branch, best of each):
+**After ENVIRON, the I/O fixes and `nextfile`** (the main loop now checks
+for a `NEXTFILE` signal). Run on the same box,
+best of 5, alternating v1.0 and the version after adding `nextfile` (two runs of v1.0, three of the
+version after adding `nextfile`, best of each):
 
-| workload | DESIGN baseline | v1.0 now | enhancements | vs v1.0 now |
+| workload | DESIGN baseline | v1.0 now | after nextfile | vs v1.0 now |
 |---|---|---|---|---|
 | print1 | 0.353 | 0.365 | 0.364 | -0.3 % |
 | sum | 0.379 | 0.397 | 0.397 | 0.0 % |
@@ -770,15 +794,15 @@ branch, best of each):
 
 The box itself ran 2–5 % slower than when the baseline was recorded (the
 "v1.0 now" column: same code as the baseline); against v1.0 measured
-now, the branch is within noise (at most +2.6 %, within the 5 % budget).
+now, the version after adding `nextfile` is within noise (at most +2.6 %, within the 5 % budget).
 Against the recorded baseline it is at most +5.0 % (wordcount best
 run 1.550 is faster; regex 0.588 vs 0.560), all of it machine drift.
 
 **Where the time goes now** (cProfile on the workloads):
 
-* the evaluator's own overhead: one Python call per AST node per
-  evaluation, most visible in tight loops (`for (i = 1; i <= NF; i++)`
-  re-reads `NF` and compares through generic closures every iteration);
+* the compiled closures still pay one Python call per step, most visible
+  in tight loops (`for (i = 1; i <= NF; i++)` re-reads `NF` and compares
+  through generic closures every iteration);
 * turning field text into strnums (`make_strnum`) and reading fields
   (`field_var`);
 * user function calls: argument binders, a new frame list and a
@@ -794,7 +818,7 @@ cheaper frames for functions whose parameters are all scalars; compile a
 printf whose format is a constant string directly at compile time; a fast
 path for `sub`/`gsub` with a constant replacement containing no `&`.
 
-**POSIX regex engine (enhancements).** Same benchmark, before and after
+**POSIX regex engine.** Same benchmark, before and after
 the leftmost-longest engine (`.bench/regex-before.json`,
 `.bench/regex-after.json`). Times are seconds per 200 000 lines, best of 3.
 print1 and wordcount were re-run best of 7, because their first gap was
@@ -818,7 +842,7 @@ patterns. For example, `gsub(/(e|er)+[a-z]/, "X")` over 200 000 lines
 takes 0.53 s before and 0.96 s after (about 1.8×); that is the price of
 the correct result.
 
-**No catastrophic backtracking (enhancements).** Same benchmark, before
+**No catastrophic backtracking.** Same benchmark, before
 and after routing risky patterns to the automata (`.bench/before-btfix.json`,
 `.bench/after-btfix.json`), best of 3:
 
@@ -843,17 +867,18 @@ and new code: regex 0.565 / 0.565–0.570 s, gsub 0.829–0.841 /
 
 ## Test status
 
-pytest: 2016 passed, 126 skipped. Golden summaries: own corpus 158/158
-(nine v1.0 categories with 100 cases, plus environ 5, io 18, nextfile 7,
-regex_posix 8 and utf8 17), onetrue-awk 215 pass / 9 skip, gawk 192 pass /
-112 skip, no failures and empty `KNOWN_FAILURES` lists (2026-11-03,
-`enhancements` branch). The regex differential record (570 patterns,
-13 503 input lines) and the UTF-8 one (88 patterns, 2 152 lines) have no
-mismatches. v1.0 had 744 / 99 / 215 / 190. The extra gawk cases
-are close_status (see `close()` above) and regrange (see "Regular
-expressions"). Most of the pytest growth is the regex differential test,
-which has one case per pattern and category, plus 86 engine tests and 57
-backtracking tests.
+On 1 January 2027, with mawk, onetrue-awk and `gawk --posix` found:
+pytest 2035 passed, 122 skipped. Golden summaries: own corpus 158/158
+(the original categories, plus environ 5, io 18, nextfile 7,
+regex_posix 8, utf8 17 and errors 2), onetrue-awk 215 pass / 9 skip, gawk 192 pass /
+112 skip, no failures and empty `KNOWN_FAILURES` lists. The regex
+differential record (570 patterns, 13 503 input lines) and the UTF-8 one
+(88 patterns, 2 152 lines) have no mismatches. v1.0 had 744 pytest
+passes, 99 golden cases, 215 onetrue passes and 190 gawk passes. The
+extra gawk cases are close_status (see `close()` above) and regrange
+(see "Regular expressions"). Most of the pytest growth is the regex
+differential test, which has one case per pattern and category, plus the
+engine, backtracking and shortest-match tests.
 
 Semantics settled by those fixes (all three references agree unless noted;
 otherwise the majority wins):
@@ -876,7 +901,7 @@ otherwise the majority wins):
 
 ## ENVIRON, I/O and nextfile
 
-Work on the `enhancements` branch after v1.0, in this order: ENVIRON, an
+Work after v1.0, in this order: ENVIRON, an
 audit of the I/O features, then `nextfile`. Every behaviour below was run
 under pyawk and the three references (mawk, onetrue-awk, `gawk --posix`);
 the majority wins; the splits are recorded under "I/O decisions".
@@ -952,30 +977,30 @@ now skipped as an error-message test).
 ### I/O checklist
 
 Each item: what was checked, and the result. "Fixed" items were wrong
-before this round and have a commit and tests.
+before this work and now have tests.
 
 | # | Item | Result |
 |---|---|---|
 | 1 | `getline` / `getline var` from the main input: sets `$0`/NF or var, NR, FNR; 1 / 0; crosses files | correct |
 | 2 | `getline < file`, `getline var < file`: NR/FNR unchanged; -1 for an unreadable file | correct |
-| 3 | `cmd \| getline [var]`: NR left alone (all three references, against POSIX's text) | **fixed** (6d9af6e) |
+| 3 | `cmd \| getline [var]`: NR left alone (all three references, against POSIX's text) | **fixed** |
 | 4 | getline in BEGIN reads the first operand; FILENAME set by the main rules | correct |
 | 5 | getline from `-` and `/dev/stdin` | correct |
 | 6 | `>` truncates once per name, `>>` appends; one name is one stream | correct |
 | 7 | `print \| cmd`: output reaches the command; `close()` waits for it | correct |
 | 8 | `close()` return values: 0, -1 for a name never opened, exit status of a command, 256 + N for a signal | correct (exit status is the user decision) |
-| 9 | `close()` of a command does not flush our stdout first (mawk, onetrue-awk) | **fixed** (b59880b) |
-| 10 | At exit, commands finish before our buffered stdout is flushed (mawk, gawk) | **fixed** (b59880b) |
+| 9 | `close()` of a command does not flush our stdout first (mawk, onetrue-awk) | **fixed** |
+| 10 | At exit, commands finish before our buffered stdout is flushed (mawk, gawk) | **fixed** |
 | 11 | `system()` flushes our output first and returns the exit status (256 + N for a signal) | correct |
-| 12 | `fflush()` / `fflush("")` flush everything; `fflush(name)` only that output; -1 if name is not open for output | **fixed** (4f1b198) |
+| 12 | `fflush()` / `fflush("")` flush everything; `fflush(name)` only that output; -1 if name is not open for output | **fixed** |
 | 13 | `/dev/stdout`, `/dev/stderr` as output names | correct |
-| 14 | `print > "-"` writes a file named `-` (mawk, onetrue-awk; gawk: stdout) | **fixed** (55f42ce) |
-| 15 | Empty file or command name in getline or a redirection: fatal error (onetrue-awk, gawk; mawk accepts some forms) | **fixed** (98dac34) |
-| 16 | Reader of our output goes away: die by SIGPIPE (exit 141, no message), also at the final flush | **fixed** (59869ed) |
+| 14 | `print > "-"` writes a file named `-` (mawk, onetrue-awk; gawk: stdout) | **fixed** |
+| 15 | Empty file or command name in getline or a redirection: fatal error (onetrue-awk, gawk; mawk accepts some forms) | **fixed** |
+| 16 | Reader of our output goes away: die by SIGPIPE (exit 141, no message), also at the final flush | **fixed** |
 | 17 | Redirection target is a concatenation: `print > "a" "b"` writes `ab`; `print > $1".x"` | correct |
 | 18 | `"cmd" \| getline > 0` is `("cmd" \| getline) > 0`; `getline < "f" "1"` is `(getline < "f") "1"` (mawk, gawk) | correct |
 | 19 | `"echo " "hi" \| getline` runs `echo hi` (onetrue-awk, gawk; OVERRIDES) | correct |
-| 20 | `cmd \| getline x + 1` is `(cmd \| getline x) + 1`, also `* / % ^` (mawk, gawk) | **fixed** (0137923) |
+| 20 | `cmd \| getline x + 1` is `(cmd \| getline x) + 1`, also `* / % ^` (mawk, gawk) | **fixed** |
 
 Golden category `io` (18 cases) covers items 1–14 and 17–19; items 15, 16
 and 20 are unit tests.

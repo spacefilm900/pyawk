@@ -14,7 +14,7 @@
 # Lines without numbers ("no numbers here") print nothing.  A word with
 # digits in it, like "abc123", is not a number and is skipped.
 #
-# Run:  python -m pyawk -f examples/sum.awk examples/sum.in
+# Run:  python3 -m pyawk -f examples/sum.awk examples/sum.in
 {
     total = 0
     found = 0

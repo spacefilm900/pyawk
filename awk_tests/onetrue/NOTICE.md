@@ -2,7 +2,7 @@
 
 The awk programs and their input data in this directory come from the
 **onetrue awk** ("The One True Awk") test directories
-(https://github.com/onetrue-awk/awk), specifically the `testdir/`
+(https://github.com/onetrueawk/awk), specifically the `testdir/`
 programs (`t.*` and `p.*`) and the shared inputs `test.data` /
 `test.countries`.
 
@@ -46,6 +46,8 @@ From onetrue awk `testdir/` (Lucent licence above):
 - `*.awk` — the test programs (`t.*` / `p.*`)
 - `*.in` — copies of `test.data` or `test.countries`
 
+The harness is the test code that runs each imported program and compares its output.
+
 Produced by our importer (`scripts/import_onetrue.py`) and harness,
 and **not** part of the onetrue distribution:
 
@@ -59,5 +61,4 @@ and **not** part of the onetrue distribution:
 - this `NOTICE.md`
 
 Re-running `scripts/import_onetrue.py` rebuilds this directory from
-scratch (it keeps only `KNOWN_FAILURES`). Restore this notice
-afterwards if you re-import.
+the upstream tests. It keeps `KNOWN_FAILURES` and this notice. Reimporting also deletes the `.status` files that record expected exit codes. Review `git status` afterwards and restore those files from Git before committing.

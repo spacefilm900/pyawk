@@ -15,15 +15,25 @@ files in the repository win.
 
 pyawk was developed by Keith Haviland (the owner) working with AI
 assistants: the code was written by Grok Bot and reviewed by CodeRabbit,
-with the decisions recorded in DESIGN.md.
+an automated code review service, with the decisions recorded in DESIGN.md.
+
+[hawkr](https://github.com/spacefilm900/hawkr) is now the main Haviland
+AWK project. It is written in Rust and is developed independently of
+pyawk. pyawk is the Python original that hawkr was ported from. This
+guide is about maintaining pyawk itself.
 
 ## Project overview and scope
 
 pyawk is a POSIX-compatible AWK interpreter written in pure Python 3.11+.
-It has its own POSIX Extended Regular Expression (ERE) engine
-(leftmost-longest matching, an NFA plus a lazily built DFA). Programs are
-parsed into an abstract syntax tree and compiled to Python closures before
-they run.
+It has its own POSIX Extended Regular Expression (ERE) engine.
+Most patterns use leftmost-longest matching: the match starts as early
+as it can, then takes the longest text from that start. The shortest-match
+operators (`*?`, `+?`, `??`, `{m,n}?`) make that repetition as short as
+possible, while the match still starts as early as possible and the rest
+of the pattern is matched as usual. It does not always give the shortest
+whole match. An NFA (nondeterministic finite automaton) and a DFA (deterministic finite automaton) are two ways of tracking which parts of a pattern the text could match. pyawk uses them to match patterns quickly. Programs are parsed into an abstract syntax tree, a tree representing the structure of the program, and compiled
+to Python closures before they run. A closure is a small Python function
+that already holds the values that step needs.
 
 The target is POSIX.1-2024 AWK (IEEE Std 1003.1-2024), including `nextfile` and shortest matching (`*?`, `+?`, `??`, `{m,n}?`). Where POSIX is
 silent or the reference awks disagree, the tie-break in "Standing rules"
@@ -35,7 +45,9 @@ the last deferred feature). Gawk-only extensions such as `gensub()`,
 scope unless the owner asks for them as opt-in additions. `func` as a
 synonym for `function` is rejected on purpose.
 
-The current version on the `enhancements` branch is 1.2.0.
+The package version is 1.2.0. The latest release tag is `v1.2`. The
+current tree also includes later work that is not in that tag, including
+POSIX.1-2024 shortest matching.
 
 ## Repository map
 
@@ -53,7 +65,7 @@ The current version on the `enhancements` branch is 1.2.0.
 | `scripts/check.sh` | Same suites as thorough, with a pass/fail summary for every suite |
 | `scripts/run_golden.py` | Runs the golden and imported suites and prints per-category counts |
 | `scripts/regex_fuzz.py` | Compares pyawk with the recorded regex tables (`--check` needs no reference awk) |
-| `scripts/import_gawk.py`, `scripts/import_onetrue.py` | Re-import upstream tests (needs reference awks; preserves licence notices) |
+| `scripts/import_gawk.py`, `scripts/import_onetrue.py` | Re-import upstream tests (needs reference awks; preserves licence notices). Reimporting also deletes the `.status` files that record expected exit codes. Review `git status` afterwards and restore those files from Git before committing. |
 | `scripts/regen_golden.py` | Regenerates golden `.out` files (needs reference awks; do not run casually) |
 | `ci/github-ci.yml` | Canonical GitHub Actions workflow (copied to `.github/workflows/ci.yml`) |
 | `DESIGN.md` | Architecture and every recorded semantic decision |
@@ -88,8 +100,7 @@ scripts/regex_fuzz.py --check      # C-locale regex table
 scripts/regex_fuzz.py --utf8 --check
 ```
 
-`make check` / `scripts/check.sh` must not be given flags that rewrite
-test data (`--write-known-failures`, `regen_golden.py`, and the like).
+`make check` and `scripts/check.sh` never rewrite test data.
 
 The slow tools that talk to reference awks (`regen_golden.py` without
 `--check`, `regex_fuzz.py` without `--check`, the import scripts,
@@ -97,19 +108,21 @@ The slow tools that talk to reference awks (`regen_golden.py` without
 
 ## Expected current results
 
-Measured on the `enhancements` branch on 10 November 2026 at 06:16 UK
-time (Europe/London, UTC+0), with `make check` (about 96 seconds on this
-machine). No test files were modified.
+Measured on 1 January 2027 with `make check`, with mawk, onetrue-awk and
+`gawk --posix` found. No test files were modified.
 
 ```
 ruff                         PASS  clean
-pytest                       PASS  2021 passed, 126 skipped (floor 1900)
+pytest                       PASS  2035 passed, 122 skipped (floor 1900)
 golden corpus                PASS  158 passed, 0 failed, 0 skipped
 onetrue suite                PASS  215 passed, 0 failed, 9 skipped
 gawk suite                   PASS  192 passed, 0 failed, 112 skipped
 regex differential (C)       PASS  13503 lines agree, 0 mismatch (570 patterns, 108 split/untested)
 regex differential (UTF-8)   PASS  2152 lines agree, 0 mismatch (88 patterns, 84 split/untested)
 ```
+
+If mawk, gawk or onetrue-awk is missing, pytest skips the smoke tests that need
+that awk. The skip count is then higher, and the pass count is lower.
 
 All `KNOWN_FAILURES` lists are empty. The pytest floor in
 `scripts/regress.sh` and `scripts/check.sh` is 1900 passed, so a
@@ -127,12 +140,7 @@ tests. If a count drops, that is a regression.
   only as a fast-forward from `enhancements`.
 * **Do all work on `enhancements`**, or on a branch made from it. That
   is the development branch.
-* **Review history.** Pull requests (PRs, proposed changes put up for
-  review) #1 and #2 were review vehicles so that CodeRabbit could comment
-  on the work. They are closed, unmerged, and kept for the record. The
-  scaffolding branches they used are kept as the tags
-  `archive/full-review-code` and `archive/review-base-code`; never merge
-  those tags.
+* **Review history.** The archived tags `archive/full-review-code` and `archive/review-base-code` preserve earlier review work; never merge those tags.
 * **Tags and GitHub releases only with the owner's approval.** A tag is
   a named label for one commit, used to mark a release. Do not create
   one yourself.
@@ -196,7 +204,7 @@ the pyawk tree.
 
 * **[spacefilm900/awk-posix-challenge](https://github.com/spacefilm900/awk-posix-challenge)**
   — an independent POSIX AWK challenge (v0.6 is the final tagged
-  corpus). Run it with `python3 tools/runner.py --cmd '.venv/bin/python -m pyawk'`.
+  corpus). From the challenge repository, with pyawk checked out next to it, run `python3 tools/runner.py --cmd "$PWD/../pyawk/.venv/bin/pyawk"`. The path must be absolute, because the runner starts each case in a temporary directory; `$PWD` fills in the current directory. If that path contains spaces, put single quotes inside the double quotes: `--cmd "'$PWD/../pyawk/.venv/bin/pyawk'"`.
   Observational cases (including those that cite Austin Group
   interpretation #1198) are not POSIX failures. Do not edit the case
   files. The runner may need `PYTHONPATH` if you invoke pyawk as a
@@ -205,10 +213,11 @@ the pyawk tree.
   — a large-input check that runs a portable program over the complete
   works of Shakespeare. Output must match the committed expected text
   byte for byte.
-* **The sister interpreter:** [hawkr](https://github.com/spacefilm900/hawkr)
-  is the Rust port (formerly called hawk). It follows the same decisions.
-  A checkout next to this one (`../hawkr`) is useful but not required for
-  pyawk's own tests.
+* **The main Haviland AWK project:** [hawkr](https://github.com/spacefilm900/hawkr)
+  is the Rust interpreter, developed independently of pyawk. It was
+  ported from pyawk and was formerly called hawk. It follows the same
+  decisions. A checkout next to this one (`../hawkr`) is useful but not
+  required for pyawk's own tests.
 * **Reference awks** used for votes, imports and benchmarks. pyawk does
   not hard-code their locations. Put the programs on `PATH` under their
   usual names, or set the variables below:

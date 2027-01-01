@@ -22,13 +22,13 @@ From gawk 5.4.1 `test/` (GPL v3 or later):
   `*.in` files (and, for a few special cases, a short stdin literal
   written by the importer to match gawk's Makefile rule)
 
+The harness is the test code that runs each imported program and compares its output.
+
 Produced by our importer (`scripts/import_gawk.py`) and harness, and
 **not** part of the gawk distribution:
 
 - `*.operands`, `*.args` — how our harness invokes each case
-- `*.out` — expected stdout, taken from gawk's `.ok` only when a
-  majority of onetrue-awk, mawk and `gawk --posix` agree; otherwise
-  from that majority (or empty for skipped cases)
+- `*.out` — expected output, taken from gawk's `.ok` file when at least two reference interpreters agree with it; otherwise taken from the output shared by at least two reference interpreters (or empty for skipped cases). Two cases are exceptions: `close_status` uses gawk's `.ok` when only mawk agrees, and `regrange` uses it when only `gawk --posix` agrees; the manifest's `refs` column records why.
 - `*.status` — expected process exit status for our harness
 - `MANIFEST.tsv` — per-case run/skip classification
 - `KNOWN_FAILURES` — local failure list maintained by
@@ -36,5 +36,5 @@ Produced by our importer (`scripts/import_gawk.py`) and harness, and
 - this `NOTICE.md` and `LICENSE-GPL-3.0.txt`
 
 Re-running `scripts/import_gawk.py` rebuilds this directory from
-scratch (it keeps only `KNOWN_FAILURES`). Restore this notice and
-`LICENSE-GPL-3.0.txt` afterwards if you re-import.
+the upstream tests. It keeps `KNOWN_FAILURES`, this notice and
+`LICENSE-GPL-3.0.txt`. Reimporting also deletes the `.status` files that record expected exit codes. Review `git status` afterwards and restore those files from Git before committing.
