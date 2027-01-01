@@ -45,9 +45,7 @@ the last deferred feature). Gawk-only extensions such as `gensub()`,
 scope unless the owner asks for them as opt-in additions. `func` as a
 synonym for `function` is rejected on purpose.
 
-The package version is 1.2.0. The latest release tag is `v1.2`. The
-current tree also includes later work that is not in that tag, including
-POSIX.1-2024 shortest matching.
+The package version is 1.3.0. The latest release tag is `v1.3`.
 
 ## Repository map
 
@@ -136,7 +134,7 @@ tests. If a count drops, that is a regression.
 * **`master` is the published branch.** On 10 November 2026 it was
   fast-forwarded to `enhancements` (no history rewritten), so it holds
   v1.2.0 and the later fixes. Releases are marked by the tags `v1.0`,
-  `v1.1` and `v1.2`. Move `master` only with the owner's approval, and
+  `v1.1`, `v1.2` and `v1.3`. Move `master` only with the owner's approval, and
   only as a fast-forward from `enhancements`.
 * **Do all work on `enhancements`**, or on a branch made from it. That
   is the development branch.

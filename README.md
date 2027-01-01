@@ -12,7 +12,7 @@ AWK project. It is written in Rust and is developed independently of
 pyawk. pyawk is the Python original that hawkr was ported from. If you
 want an AWK to use, start with hawkr.
 
-The latest release is 1.2.0 (tag `v1.2`). The code on this branch also includes later changes, including the POSIX.1-2024 shortest-match operators (`*?`, `+?`, `??`, `{m,n}?`).
+The latest release is 1.3.0 (tag `v1.3`).
 
 A new maintainer should start with [HANDOVER.md](HANDOVER.md): it explains
 the purpose of the project, how to verify it, and the rules for changing it.
@@ -24,7 +24,7 @@ the purpose of the project, how to verify it, and the rules for changing it.
 ```sh
 python3 -m venv .venv
 .venv/bin/pip install -e .
-.venv/bin/pyawk --version           # prints: pyawk 1.2.0
+.venv/bin/pyawk --version           # prints: pyawk 1.3.0
 ```
 
 **Run a program.** Put the program in single quotes, then the input files
