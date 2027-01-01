@@ -35,7 +35,7 @@ program runs; the runtime then only calls those functions.
 | `lexer.py` | tokens, regex-vs-division, newline rules, string escapes |
 | `ast.py` | slotted dataclasses for expressions, statements, rules |
 | `parser.py` | recursive-descent parser, one method per precedence level |
-| `regex.py` | POSIX ERE parser; Python `re` for yes/no tests; an NFA/lazy-DFA engine for match spans (leftmost-longest, or leftmost-shortest for POSIX.1-2024 `*?` and friends); cached compilation |
+| `regex.py` | POSIX ERE parser; Python `re` for yes/no tests; an NFA/lazy-DFA engine for match spans (leftmost-longest, or a shortest repetition for POSIX.1-2024 `*?` and friends); cached compilation |
 | `compiler.py` | `Compiler`: AST → closures (expressions, conditions, statements, function calls, lvalue references) |
 | `runtime.py` | `Interpreter` (main loop, records and fields, variables), record reader, I/O manager |
 | `builtins.py` | built-in functions (each compiles its own call), `printf` formatting, `sub/gsub` engine |
@@ -540,9 +540,11 @@ references run with LC_ALL=C):
   * `{n` with no closing `}`, and `{3,2}`, are errors.
 * Repeat operators:
   * An operator applies to everything before it: `a{2}+` is `(a{2})+`
-    (mawk and gawk; onetrue-awk reads it as `a{2,}`). POSIX.1-2024
-    shortest repetitions such as `a+?` are leftmost-shortest; see
-    "Regex decisions". Older stacked forms such as `a+??` keep the
+    (mawk and gawk; onetrue-awk reads it as `a{2,}`). The shortest-match
+    operators make that repetition as short as possible, while the match
+    still starts as early as possible and the rest of the pattern is
+    matched as usual. It does not always give the shortest whole match.
+    See "Regex decisions". Older stacked forms such as `a+??` keep the
     older reading `((a+)?)?`.
   * An operator with nothing to repeat is an error (`*a`, `(+a)`, `a|?b`),
     except straight after `^`: `^+` is `^`, and `^*`/`^?` match the empty
@@ -608,10 +610,13 @@ in `tests/test_regex_engine.py` (references run with LC_ALL=C):
 | `a{2}+`, `a{2}*` | undefined | `a{2,}` | `(a{2})+` | `(a{2})+` | `(a{2})+` (majority) |
 | `a*+`, `a**`, `a?*` | undefined | `a*` | `a*` | `a*` | `a*` (all agree) |
 | `^` after other items (`b*^a`, `(a\|^b)c`, five random patterns) | an anchor anywhere (9.4.9: clear) | error | anchor | anchor, wrong lengths on the random five | anchor (POSIX) |
-| `a+?`, `a*?` (POSIX 2024 minimal repetition) | **clear**: `?` after a repeat makes it leftmost-*shortest* | `(a+)?` | shortest (`match("aaaaa", /a+?/)` gives 1,1) | `(a+)?` | shortest, following POSIX and gawk 5.4.1 |
+| `a+?`, `a*?` (POSIX 2024 minimal repetition) | **clear**: `?` after a repeat makes that repetition as short as possible | `(a+)?` | shortest (`match("aaaaa", /a+?/)` gives 1,1) | `(a+)?` | the repetition is as short as possible, following POSIX and gawk 5.4.1; the whole match is not always the shortest possible |
 
 *Shortest matching follows POSIX.1-2024* (decision of 30 December 2026).
-`*?`, `+?`, `??` and `{m,n}?` are shortest repetitions. gawk 5.4.1
+`*?`, `+?`, `??` and `{m,n}?` are shortest repetitions. The shortest-match
+operators make that repetition as short as possible, while the match still
+starts as early as possible and the rest of the pattern is matched as
+usual. It does not always give the shortest whole match. gawk 5.4.1
 implements them both with and without `--posix`. Mixed patterns and
 alternatives follow gawk 5.4.1. Two repeat operators in a row stay
 undefined and keep the older reading, so `a+??` is still `((a+)?)?`.

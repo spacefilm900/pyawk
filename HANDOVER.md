@@ -27,9 +27,11 @@ guide is about maintaining pyawk itself.
 pyawk is a POSIX-compatible AWK interpreter written in pure Python 3.11+.
 It has its own POSIX Extended Regular Expression (ERE) engine.
 Most patterns use leftmost-longest matching: the match starts as early
-as it can, then takes the longest text from that start. POSIX.1-2024
-shortest repetitions (`*?`, `+?`, `??`, `{m,n}?`) use leftmost-shortest
-matching instead. An NFA (nondeterministic finite automaton) and a DFA (deterministic finite automaton) are two ways of tracking which parts of a pattern the text could match. pyawk uses them to match patterns quickly. Programs are parsed into an abstract syntax tree, a tree representing the structure of the program, and compiled
+as it can, then takes the longest text from that start. The shortest-match
+operators (`*?`, `+?`, `??`, `{m,n}?`) make that repetition as short as
+possible, while the match still starts as early as possible and the rest
+of the pattern is matched as usual. It does not always give the shortest
+whole match. An NFA (nondeterministic finite automaton) and a DFA (deterministic finite automaton) are two ways of tracking which parts of a pattern the text could match. pyawk uses them to match patterns quickly. Programs are parsed into an abstract syntax tree, a tree representing the structure of the program, and compiled
 to Python closures before they run. A closure is a small Python function
 that already holds the values that step needs.
 

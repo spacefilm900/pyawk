@@ -12,7 +12,7 @@ AWK project. It is written in Rust and is developed independently of
 pyawk. pyawk is the Python original that hawkr was ported from. If you
 want an AWK to use, start with hawkr.
 
-The latest release is 1.2.0 (tag `v1.2`). The code on this branch also includes later changes, including the POSIX.1-2024 patterns that match as little text as possible (`*?`, `+?`, `??`, `{m,n}?`).
+The latest release is 1.2.0 (tag `v1.2`). The code on this branch also includes later changes, including the POSIX.1-2024 shortest-match operators (`*?`, `+?`, `??`, `{m,n}?`).
 
 A new maintainer should start with [HANDOVER.md](HANDOVER.md): it explains
 the purpose of the project, how to verify it, and the rules for changing it.
@@ -280,7 +280,7 @@ syntax errors in pyawk too, even in code that never runs.
 
 ### Regular expressions
 
-Regular expressions are patterns used to search text. Usually, pyawk starts at the first possible match and takes the longest text from there. With the shortest-match operators, it takes the shortest text instead. These patterns follow POSIX Extended Regular Expressions (ERE). The same matching rules apply to `match()`, `sub`/`gsub`, `split`, a regular-expression `FS` and a regular-expression `RS`. The shortest-match operators are the POSIX.1-2024 forms `*?`, `+?`, `??` and `{m,n}?`. Bracket expressions,
+Regular expressions are patterns used to search text. Usually, pyawk starts at the first possible match and takes the longest text from there. The shortest-match operators make that repetition as short as possible, while the match still starts as early as possible and the rest of the pattern is matched as usual. It does not always give the shortest whole match. These patterns follow POSIX Extended Regular Expressions (ERE). The same matching rules apply to `match()`, `sub`/`gsub`, `split`, a regular-expression `FS` and a regular-expression `RS`. The shortest-match operators are the POSIX.1-2024 forms `*?`, `+?`, `??` and `{m,n}?`. Bracket expressions,
 including equivalence classes such as `[[=a=]]` and collating symbols
 such as `[[.a.]]` (which match only the character itself),
 work in the C locale and in UTF-8 locales, where they see characters and
