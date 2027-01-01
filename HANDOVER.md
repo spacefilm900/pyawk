@@ -204,7 +204,7 @@ the pyawk tree.
 
 * **[spacefilm900/awk-posix-challenge](https://github.com/spacefilm900/awk-posix-challenge)**
   — an independent POSIX AWK challenge (v0.6 is the final tagged
-  corpus). From the challenge repository, with pyawk checked out next to it, run `python3 tools/runner.py --cmd "$PWD/../pyawk/.venv/bin/pyawk"`. The path must be absolute, because the runner starts each case in a temporary directory; `$PWD` fills in the current directory.
+  corpus). From the challenge repository, with pyawk checked out next to it, run `python3 tools/runner.py --cmd "$PWD/../pyawk/.venv/bin/pyawk"`. The path must be absolute, because the runner starts each case in a temporary directory; `$PWD` fills in the current directory. If that path contains spaces, put single quotes inside the double quotes: `--cmd "'$PWD/../pyawk/.venv/bin/pyawk'"`.
   Observational cases (including those that cite Austin Group
   interpretation #1198) are not POSIX failures. Do not edit the case
   files. The runner may need `PYTHONPATH` if you invoke pyawk as a
