@@ -17,13 +17,23 @@ pyawk was developed by Keith Haviland (the owner) working with AI
 assistants: the code was written by Grok Bot and reviewed by CodeRabbit,
 with the decisions recorded in DESIGN.md.
 
+[hawkr](https://github.com/spacefilm900/hawkr) is now the main Haviland
+AWK project. It is written in Rust and is developed independently of
+pyawk. pyawk is the Python original that hawkr was ported from. This
+guide is about maintaining pyawk itself.
+
 ## Project overview and scope
 
 pyawk is a POSIX-compatible AWK interpreter written in pure Python 3.11+.
-It has its own POSIX Extended Regular Expression (ERE) engine
-(leftmost-longest matching, an NFA plus a lazily built DFA). Programs are
-parsed into an abstract syntax tree and compiled to Python closures before
-they run.
+It has its own POSIX Extended Regular Expression (ERE) engine.
+Most patterns use leftmost-longest matching: the match starts as early
+as it can, then takes the longest text from that start. POSIX.1-2024
+shortest repetitions (`*?`, `+?`, `??`, `{m,n}?`) use leftmost-shortest
+matching instead. The engine uses an NFA (a nondeterministic automaton)
+plus a lazily built DFA (a deterministic automaton built as the text is
+scanned). Programs are parsed into an abstract syntax tree and compiled
+to Python closures before they run. A closure is a small Python function
+that already holds the values that step needs.
 
 The target is POSIX.1-2024 AWK (IEEE Std 1003.1-2024), including `nextfile` and shortest matching (`*?`, `+?`, `??`, `{m,n}?`). Where POSIX is
 silent or the reference awks disagree, the tie-break in "Standing rules"
@@ -35,7 +45,9 @@ the last deferred feature). Gawk-only extensions such as `gensub()`,
 scope unless the owner asks for them as opt-in additions. `func` as a
 synonym for `function` is rejected on purpose.
 
-The current version on the `enhancements` branch is 1.2.0.
+The package version is 1.2.0. The latest release tag is `v1.2`. The
+current tree also includes later work that is not in that tag, including
+POSIX.1-2024 shortest matching.
 
 ## Repository map
 
@@ -97,19 +109,21 @@ The slow tools that talk to reference awks (`regen_golden.py` without
 
 ## Expected current results
 
-Measured on the `enhancements` branch on 10 November 2026 at 06:16 UK
-time (Europe/London, UTC+0), with `make check` (about 96 seconds on this
-machine). No test files were modified.
+Measured on 1 January 2027 with `make check`, with mawk, onetrue-awk and
+`gawk --posix` found. No test files were modified.
 
 ```
 ruff                         PASS  clean
-pytest                       PASS  2021 passed, 126 skipped (floor 1900)
+pytest                       PASS  2035 passed, 122 skipped (floor 1900)
 golden corpus                PASS  158 passed, 0 failed, 0 skipped
 onetrue suite                PASS  215 passed, 0 failed, 9 skipped
 gawk suite                   PASS  192 passed, 0 failed, 112 skipped
 regex differential (C)       PASS  13503 lines agree, 0 mismatch (570 patterns, 108 split/untested)
 regex differential (UTF-8)   PASS  2152 lines agree, 0 mismatch (88 patterns, 84 split/untested)
 ```
+
+If gawk or onetrue-awk is missing, pytest skips the smoke tests that need
+that awk. The skip count is then higher, and the pass count is lower.
 
 All `KNOWN_FAILURES` lists are empty. The pytest floor in
 `scripts/regress.sh` and `scripts/check.sh` is 1900 passed, so a
@@ -120,19 +134,21 @@ tests. If a count drops, that is a regression.
 
 ## Release and git workflow
 
-* **`master` is the published branch.** On 10 November 2026 it was
-  fast-forwarded to `enhancements` (no history rewritten), so it holds
-  v1.2.0 and the later fixes. Releases are marked by the tags `v1.0`,
-  `v1.1` and `v1.2`. Move `master` only with the owner's approval, and
-  only as a fast-forward from `enhancements`.
-* **Do all work on `enhancements`**, or on a branch made from it. That
-  is the development branch.
-* **Review history.** Pull requests (PRs, proposed changes put up for
-  review) #1 and #2 were review vehicles so that CodeRabbit could comment
-  on the work. They are closed, unmerged, and kept for the record. The
-  scaffolding branches they used are kept as the tags
-  `archive/full-review-code` and `archive/review-base-code`; never merge
-  those tags.
+* **`master` is the published default branch.** On 10 November 2026 it was
+  fast-forwarded to `enhancements` (no history rewritten), so it held
+  v1.2.0 and the later fixes of that day. Later work, including
+  POSIX.1-2024 shortest matching, is also on both branches. As of
+  1 January 2027, `master` and `enhancements` point at the same commit.
+  Releases are marked by the tags `v1.0`, `v1.1` and `v1.2`. Move
+  `master` only with the owner's approval, and only as a fast-forward
+  from `enhancements`.
+* **Do ordinary development on `enhancements`**, or on a branch made from
+  it, unless the owner asks for a change on `master`.
+* **Review history.** Pull requests #1 and #2 were opened so that
+  CodeRabbit could comment on the work. They were closed without being
+  merged, and they are kept for the record. The scaffolding branches they
+  used are kept as the tags `archive/full-review-code` and
+  `archive/review-base-code`; never merge those tags.
 * **Tags and GitHub releases only with the owner's approval.** A tag is
   a named label for one commit, used to mark a release. Do not create
   one yourself.
@@ -205,10 +221,11 @@ the pyawk tree.
   — a large-input check that runs a portable program over the complete
   works of Shakespeare. Output must match the committed expected text
   byte for byte.
-* **The sister interpreter:** [hawkr](https://github.com/spacefilm900/hawkr)
-  is the Rust port (formerly called hawk). It follows the same decisions.
-  A checkout next to this one (`../hawkr`) is useful but not required for
-  pyawk's own tests.
+* **The main Haviland AWK project:** [hawkr](https://github.com/spacefilm900/hawkr)
+  is the Rust interpreter, developed independently of pyawk. It was
+  ported from pyawk and was formerly called hawk. It follows the same
+  decisions. A checkout next to this one (`../hawkr`) is useful but not
+  required for pyawk's own tests.
 * **Reference awks** used for votes, imports and benchmarks. pyawk does
   not hard-code their locations. Put the programs on `PATH` under their
   usual names, or set the variables below:
