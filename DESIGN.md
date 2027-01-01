@@ -30,7 +30,7 @@ program runs; the runtime then only calls those functions.
 
 | Module | Responsibility |
 |---|---|
-| `errors.py` | `AwkError` → `AwkSyntaxError` (with source line), `AwkRuntimeError`, `AwkUnsupportedError` (deferred features; nothing raises it since `nextfile` was added, but the importers still catch it) |
+| `errors.py` | `AwkError` → `AwkSyntaxError` (with source line), `AwkRuntimeError` |
 | `values.py` | value model, string↔number conversion, comparison rules |
 | `lexer.py` | tokens, regex-vs-division, newline rules, string escapes |
 | `ast.py` | slotted dataclasses for expressions, statements, rules |

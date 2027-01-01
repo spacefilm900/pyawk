@@ -61,7 +61,7 @@ DEST = REPO / "awk_tests" / "onetrue"
 # Make the pyawk package importable without installing it, so we can ask
 # its parser which programs use features that are not implemented yet.
 sys.path.insert(0, str(REPO))
-from pyawk.errors import AwkSyntaxError, AwkUnsupportedError  # noqa: E402
+from pyawk.errors import AwkSyntaxError  # noqa: E402
 from pyawk.parser import parse  # noqa: E402
 
 sys.path.insert(0, str(REPO / "awk_tests"))
@@ -115,18 +115,11 @@ def static_skip_reason(source: str) -> str | None:
 
     Order matters only for which reason is reported when several apply.
     """
-    # 1. Ask pyawk's own parser: it raises AwkUnsupportedError for the
-    #    features still deferred (none at present; nextfile was the last).
-    #    Any other syntax error is *not* a skip: if the references accept the
-    #    program, pyawk failing to parse it is a bug we want to see.
+    # 1. Ask pyawk's own parser.  A syntax error is *not* a skip: if the
+    #    references accept the program, pyawk failing to parse it is a bug
+    #    we want to see.
     try:
         parse(source)
-    except AwkUnsupportedError as e:
-        # str(e) looks like "syntax error at source line 1: FEATURE
-        # is not supported yet (...)"; keep just the feature name so the
-        # reasons group nicely in the report.
-        m = re.search(r": (.+?) is not supported yet", str(e))
-        return f"deferred: {m.group(1) if m else e}"
     except AwkSyntaxError:
         pass
     # 2. Features the task lists as out of scope even though pyawk accepts them.

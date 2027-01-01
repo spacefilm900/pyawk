@@ -93,7 +93,7 @@ DEST = REPO / "awk_tests" / "gawk"
 # Make the pyawk package importable without installing it, so we can ask
 # its parser which programs use features that are not implemented yet.
 sys.path.insert(0, str(REPO))
-from pyawk.errors import AwkSyntaxError, AwkUnsupportedError  # noqa: E402
+from pyawk.errors import AwkSyntaxError  # noqa: E402
 from pyawk.parser import parse  # noqa: E402
 
 sys.path.insert(0, str(REPO / "awk_tests"))
@@ -267,14 +267,11 @@ SKIP_PATTERNS: list[tuple[str, str]] = [
 
 def static_skip_reason(source: str) -> str | None:
     """A reason to skip this program based on its text alone, or None."""
-    # Ask pyawk's own parser about deferred features (none at present).
-    # Other syntax errors are not skips: if the references accept the
-    # program, pyawk rejecting it is a bug we want to see.
+    # Ask pyawk's own parser.  Syntax errors are not skips: if the
+    # references accept the program, pyawk rejecting it is a bug we want
+    # to see.
     try:
         parse(source)
-    except AwkUnsupportedError as e:
-        m = re.search(r": (.+?) is not supported yet", str(e))
-        return f"deferred: {m.group(1) if m else e}"
     except (AwkSyntaxError, RecursionError):
         pass
     # Comments could mention a feature without using it, so drop them first

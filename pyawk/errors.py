@@ -11,7 +11,6 @@ catches it too)::
 
     AwkError
     +-- AwkSyntaxError          bad program text (lexer, parser)
-    |   +-- AwkUnsupportedError valid AWK we have not implemented yet
     +-- AwkRuntimeError         problem while the program runs
 """
 
@@ -38,15 +37,3 @@ class AwkSyntaxError(AwkError):
 
 class AwkRuntimeError(AwkError):
     """Raised for fatal errors while the program is running."""
-
-
-class AwkUnsupportedError(AwkSyntaxError):
-    """A construct that is valid AWK but deferred in spec v0.1.
-
-    It subclasses ``AwkSyntaxError`` so the program is rejected before any of
-    it runs, but with a message that says "not supported yet" rather than
-    suggesting the user's program is wrong.
-    """
-
-    def __init__(self, feature: str, line: int | None = None) -> None:
-        super().__init__(f"{feature} is not supported yet (deferred in spec v0.1)", line)
