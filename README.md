@@ -104,13 +104,23 @@ choices are listed in DESIGN.md ("User-defined functions").
 
 ## Tests
 
-A *golden corpus* is a set of small AWK programs with committed expected
-output. pytest runs those cases, plus unit tests. You do not need another
-awk to run the tests: the expected output is already in the repository.
+If you only want to know whether this tree is healthy, install the test
+tools and run `make check`:
 
-To check everything, run `make check`. It prints one line per suite and ends
-with `all suites passed`. It needs the test tools first:
-`.venv/bin/pip install -e '.[test]'` (pytest and ruff).
+```sh
+.venv/bin/pip install -e '.[test]'    # pytest and ruff
+make check
+```
+
+`make check` prints one line per suite and ends with `all suites passed`.
+You do not need another awk for that: the expected output is already in
+the repository.
+
+The rest of this section is for maintainers. A *golden corpus* is a set
+of small AWK programs with committed expected output. pytest runs those
+cases, plus unit tests. A *regex differential* record stores the answers
+that the reference awks gave for a large set of patterns, so pyawk can be
+compared with those answers later.
 
 The regression suite is exercised on POSIX (Linux/macOS). A couple of
 ASCII-locale harness probes are skipped on Windows, where `LC_ALL=C` does
@@ -278,7 +288,8 @@ Regexes follow POSIX Extended Regular Expressions (ERE). For `match()`,
 `sub`/`gsub`, `split`, regex FS and regex RS, pyawk uses leftmost-longest
 matching, except that POSIX.1-2024 shortest repetitions (`*?`, `+?`,
 `??`, `{m,n}?`) take the leftmost-shortest match. Bracket expressions,
-including `[= =]` and `[. .]` (which match only the character itself),
+including equivalence classes `[= =]` and collating symbols `[. .]`
+(which match only the character itself),
 work in the C locale and in UTF-8 locales, where they see characters and
 the classes cover Unicode. The `awk_tests/regex_differential.json` record
 holds the majority answer of mawk, onetrue-awk and gawk --posix, run with
